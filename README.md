@@ -32,7 +32,9 @@ $swarm Review this project’s README. Check the setup steps and links. Report f
 
 **Quality** is the default. **Ultra** prioritizes parallel work, **Balanced** weighs time against quality, and **Economy** favors lower usage. Add “use at most three workers” to limit one run.
 
-Codex Desktop can open the panel beside your chat. Claude Code gives you a private browser link. Use `--no-panel` for chat only. Panel requests take effect at checkpoints. Look for acknowledgment in **Members**.
+Swarm asks **Codex Desktop** and **Claude Code Desktop** to open the live panel beside your chat automatically. In Claude, use a local Code session with [Browser tools](https://code.claude.com/docs/en/desktop#preview-your-app) enabled. If the pane stays collapsed, press **Ctrl+Shift+B** on Windows or **Cmd+Shift+B** on Mac. Terminals and sessions without browser tools get a private local link.
+
+Use `--no-panel` for chat only. Panel requests take effect at checkpoints. Look for acknowledgment in **Members**.
 
 For a preview with no live workers, ask your app to show the offline Swarm demo. Live runs need local shell access and Python 3.10+ with SQLite.
 

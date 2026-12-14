@@ -1,6 +1,6 @@
 # Dependencies and tests
 
-Only [swarm/](../swarm/) belongs in your skills directory. Run the checks below from the extracted repository root. They use disposable local data and synthetic assignments. They require no account or model calls.
+Only [swarm/](../swarm/) belongs in your skills directory. Run the automated checks below from the extracted repository root. They use disposable local data and synthetic assignments. They require no account or model calls.
 
 ## Runtime
 
@@ -39,5 +39,14 @@ node tests/test_interface.cjs
 If you already have Google Chrome, set `SWARM_TEST_CHANNEL` to `chrome` to use it and skip the Chromium download. The test uses `python` on Windows and `python3` elsewhere. Set `SWARM_TEST_PYTHON` to an interpreter executable if needed.
 
 The check opens both offline simulations and a disposable loopback board. It exercises profile search, draft retention, messages, acknowledgments, pause, resume, stop confirmation, follow-ups and five viewport widths. Model names and thread IDs are fixtures. Passing these checks establishes local behavior only. Native agent dispatch, account limits, billing and skill discovery require separate checks.
+
+## Optional Claude Code Desktop check
+
+This manual check uses a Claude session. In a disposable local project with [Browser tools](https://code.claude.com/docs/en/desktop#preview-your-app) enabled, try these in the same chat.
+
+1. Send `/swarm Show a new live board only. No workers.` The Browser pane should show **Board connected** beside the chat. If a tab loads while the pane stays hidden, check the shortcut guidance. Record tab loading and pane visibility separately.
+2. Send `/swarm Reopen this board only.` Check that the same board and tab are reused. Other tabs and project launch settings should be untouched.
+3. Send `/swarm --no-panel Check this board’s status only.` Expect a chat response with no browser calls or new link.
+4. In a terminal session without Browser tools, repeat the first step. Expect a clickable local link that opens the live board.
 
 [Back to installation](../README.md)

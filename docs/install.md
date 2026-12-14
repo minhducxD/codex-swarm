@@ -26,6 +26,8 @@ Both settings require positive integers. The ceiling allows more parallel work w
 
 Check that `SKILL.md`, `scripts/board.py` and `panel/index.html` are together under `swarm/`. Run `python -B "<installed swarm>/scripts/board.py" --help`. Validate any edited config and check the effective setting when available. Report the install location, changed keys and backup location. In a new session check for `$swarm` or `/swarm`. Restart the app if necessary.
 
+In **Claude Code Desktop**, use a local Code session. Swarm opens the running board through the built-in [Browser pane](https://code.claude.com/docs/en/desktop#browse-external-sites) when the app supports it. Check **Settings → Code → Browser tools** if you only get a link. No Chrome extension or project launch configuration is required. Leave the user's browser preferences intact during installation.
+
 Live boards store paths, worker IDs, settings, messages and findings in `%LOCALAPPDATA%\CodexSwarm` on Windows or `~/.local/state/CodexSwarm` elsewhere. `SWARM_STATE_DIR` overrides the location. Keep secrets off the board. Anyone with access to the private local link can read the board and submit requests. The viewer exits after 30 idle minutes or eight hours total.
 
 To uninstall, finish active work, close the viewer and remove the installed `swarm/` folder. Restore the previous concurrency value or remove the added key. Saved boards remain until you delete them separately.

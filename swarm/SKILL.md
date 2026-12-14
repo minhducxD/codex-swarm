@@ -20,16 +20,25 @@ Use the current app's tools. The Python board tracks assignments and messages. O
 
 For a read-only, offline or no-write demo, return only the installed [panel page](panel/index.html) as an absolute local file URL with the fragment `#demo` (23 simulated workers) or `#small` (5). Use the loaded skill path, encoding spaces and special characters in the URL. Do not run a helper, create a board, start a viewer, launch workers or write files for this preview. The user can paste the URL in a local browser.
 
-For every requested live swarm, including a resume, the coordinator presents the pixel panel once before dispatch. Never start a board or open a panel as a worker. A question about the skill or a quoted command does not launch it.
+For every requested live swarm, including a resume, the coordinator automatically opens the pixel panel once before dispatch. Never start a board or open a panel as a worker. A question about the skill or a quoted command does not launch it.
+
+For `--no-panel`, text-only or unattended runs, pass `--no-panel` to `start` and skip panel presentation entirely, including its browser calls and links. Treat legacy `--pixel` as the default. Strip these options from the task.
 
 On launch and work resumes, get the current thread's settings as described under **Member settings**. Add the available display flags to `start`. For a view-only reopen, preserve the original lead. When asked to check swarm requests, use this conversation's saved board, read the inbox first and process outstanding requests without creating a new team.
 
 1. Resolve [board.py](scripts/board.py) relative to this loaded skill. Use a Python 3.10+ interpreter with SQLite in the project directory. Replace `python` throughout with `python3` or `py -3` when appropriate. Pass paths as separate, quoted arguments. For new work run `python -B "<board.py>" start --goal "<task>" --mode quality --lead selected`, replacing the defaults with the user's choices below. The JSON contains `board` and `panel`. Keep the absolute board path in this conversation for resumption. Plain `new` is a headless utility for tests and automation.
 2. To resume, reopen or show this run, use `python -B "<board.py>" --board "<saved path>" start` in the original project. Use `configure` separately for requested changes. Keep boards distinct across tasks and chats. Never guess the board by scanning other conversations. If the user only wants the panel, leave workers and assignments untouched.
-3. In Claude Code or a terminal, give the owner the exact private `panel.url` as a clickable link for a browser on the same computer. In Codex Desktop use `open_in_codex` with `{"placement":"right","target":{"type":"browser","url":"<panel.url>"}}` in the current thread. If `panel.reused` is true, keep a matching visible tab in place. A queued response counts as submitted. Never duplicate a tab or server on retry.
-4. Continue work if the UI is unavailable. If the app tool is absent or fails, offer the private loopback link to the owner when usable on this device. If `panel_error` is present, keep the returned board and run headlessly. Report the limitation briefly. Do not patch Codex, alter plugins, install hooks or change account settings. Keep private links out of files, board posts and worker briefs.
+3. If `panel_error` is present, briefly report it and continue on the returned board without a viewer. When `panel.url` is present, use the desktop steps below immediately. Use only the exact private loopback URL returned by this call, including its path and trailing slash. Append `#demo` only for an explicit simulation. An empty live board is valid. Panel-only requests and demos need no workers.
 
-For `--no-panel`, text-only or unattended runs, pass `--no-panel` to `start` and skip presentation. Treat legacy `--pixel` as the default. Strip these options from the task. Only an explicit demo request adds `#demo` to the presentation URL. A demo may use an empty board and never needs model workers. A normal run shows its own live board even when empty.
+### Open beside the chat
+
+- **Codex Desktop** — Call `open_in_codex` with `{"placement":"right","target":{"type":"browser","url":"<panel.url>"}}` in this thread. Leave a matching visible tab in place on reuse. A queued response counts as submitted.
+- **Claude Code Desktop** — Use this session’s built-in **Claude Browser** tools. Discover deferred tools with `ToolSearch` for `Claude_Browser` or `preview_start` when needed. Follow the available tool schemas.
+  1. If `panel.reused` is true or a previous open was submitted, check `tabs_context` or the available tab list. Match the full URL, including the private path. If found, select it with `tabs_select` when needed and skip to step 3. If a previous open is unconfirmed and tabs cannot be checked, give the private link instead of retrying.
+  2. For a fresh run or a confirmed missing tab, call **`preview_start` with `{"url":"<panel.url>"}`** to open the running board in the Browser pane. If the tool lacks a URL parameter, use `tabs_create` and `navigate` with the new tab ID when available. Never navigate an unrelated tab. Honor permission decisions.
+  3. Use the host’s reveal action if available. A tab ID alone does not prove the pane is visible. If visibility is hidden or uncertain, tell the owner how to show **Browser** with Ctrl+Shift+B on Windows or Cmd+Shift+B on macOS. Never open extra tabs to fix a collapsed pane.
+
+In a terminal, or if the app cannot open the panel, give the owner a clickable private link when usable on the same computer. Continue in chat. Never launch an external browser, create a second server, write `.claude/launch.json`, patch the app, install hooks or change settings to open the panel. Keep private links out of files, board posts and worker briefs.
 
 ## Member settings
 
