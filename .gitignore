@@ -1,0 +1,18 @@
+# Local test tools
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+
+# Local board data, viewer records and SQLite sidecars
+*.db
+*.db-*
+*.viewer
+*.viewer-*
+*.sqlite*
+
+# Local configuration and OS metadata
+.env
+.env.*
+.DS_Store
+Thumbs.db

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Swarm</title>
+  <link rel="icon" type="image/png" href="swarm.png">
+  <link rel="stylesheet" href="pixel.css">
+  <script src="art.js" defer></script>
+  <script src="pixel.js" defer></script>
+</head>
+<body>
+  <div id="studio">
+    <header class="header">
+      <div class="brand"><span class="brand-art" id="brand"></span><h1>Swarm</h1><span id="mode" class="mode"></span></div>
+      <label class="switch"><select id="source" aria-label="Choose your board or a demo">
+        <option value="real">My board</option>
+        <option value="small">Demo · 5 workers</option>
+        <option value="large">Demo · 23 workers</option>
+      </select><span data-icon="down"></span></label>
+    </header>
+    <main>
+      <div class="scene">
+        <div class="viewport" id="viewport">
+          <div class="sky" id="sky">
+          <canvas id="room" width="336" height="160" aria-hidden="true"></canvas>
+          <div id="seats" role="group" aria-label="Agent desks"></div>
+          </div>
+          <div class="weather">
+            <button id="light" class="icon" aria-label="Switch to night" title="Switch to night"></button>
+            <button id="motion" class="icon" aria-label="Pause animation" title="Pause animation"></button>
+          </div>
+        </div>
+        <div id="pages" class="pages">
+          <button class="icon" id="backRoom" aria-label="Previous desks"></button>
+          <select id="roomIndex" aria-label="Jump to room"></select>
+          <button class="icon" id="nextRoom" aria-label="Next desks"></button>
+          <label class="density">Per room <select id="capacity" aria-label="Workers per room">
+            <option value="5">5</option><option value="10">10</option><option value="20">20</option>
+          </select></label>
+        </div>
+        <section class="mission">
+          <div class="mission-top"><span id="connection" role="status"></span><span id="occupancy"></span></div>
+          <h2 id="goal"></h2>
+          <div class="caption" id="note" hidden></div>
+        </section>
+      </div>
+      <div class="details">
+        <nav id="tabs" aria-label="Swarm views">
+          <button data-tab="board" aria-controls="board"><span data-icon="board"></span>Board</button>
+          <button data-tab="shared" aria-controls="shared"><span data-icon="shared"></span>Shared</button>
+          <button data-tab="members" aria-controls="members"><span data-icon="members"></span>Members <span id="count"></span></button>
+          <button data-tab="graph" aria-controls="graph"><span data-icon="graph"></span>Graph</button>
+        </nav>
+        <section id="board" aria-label="Board">
+          <div class="tools">
+            <label class="search"><span data-icon="search"></span><input id="q" type="search" autocomplete="off" placeholder="Search posts" aria-label="Search posts"></label>
+            <select id="who" aria-label="Filter by member"></select>
+            <button id="follow" class="chip" title="Keep the latest posts in view" aria-pressed="true"><span data-icon="follow"></span>Follow</button>
+          </div>
+          <div id="updates" hidden><button class="chip" id="newPosts"></button></div>
+          <div id="posts" class="posts"></div>
+        </section>
+        <section id="shared" aria-label="Shared across all rooms" hidden>
+          <div class="tools">
+            <label class="search"><span data-icon="search"></span><input id="sharedQ" type="search" autocomplete="off" placeholder="Search shared work" aria-label="Search shared work"></label>
+            <select id="kind" aria-label="Shared item type">
+              <option value="sources">Sources</option>
+              <option value="tasks">Assignments</option>
+              <option value="announcements">Announcements</option>
+            </select>
+          </div>
+          <div id="commons"></div>
+        </section>
+        <section id="members" aria-label="Members" hidden>
+          <div class="tools">
+            <label class="search"><span data-icon="search"></span><input id="memberQ" placeholder="Member, model or effort" type="search" autocomplete="off" aria-label="Find a member, model or effort"></label>
+            <span class="caption" id="memberCount"></span>
+          </div>
+          <div id="roster"></div>
+        </section>
+        <section id="graph" aria-label="Message graph" hidden>
+          <div id="network"><canvas id="edges" aria-hidden="true"></canvas><div id="nodes"></div></div>
+          <div class="replayer">
+            <button id="prev" class="icon" aria-label="Previous post"></button>
+            <button id="play" class="icon" aria-label="Play messages"></button>
+            <button id="next" class="icon" aria-label="Next post"></button>
+            <input type="range" id="seek" min="0" max="1" value="1" aria-label="Replay messages">
+            <button class="chip" id="latest">Latest</button>
+          </div>
+          <div id="replay"></div>
+        </section>
+      </div>
+    </main>
+    <p id="error" hidden role="alert"></p>
+  </div>
+</body>
+</html>

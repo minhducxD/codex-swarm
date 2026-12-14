@@ -1,0 +1,7 @@
+interface:
+  display_name: "Swarm"
+  short_description: "Inspect models and steer workers in the Swarm panel"
+  icon_small: "./assets/swarm.png"
+  icon_large: "./assets/swarm.png"
+  brand_color: "#B699FC"
+  default_prompt: "Use $swarm for this task, open the live panel, choose each worker’s effort and verify the result."
