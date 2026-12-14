@@ -1,10 +1,10 @@
 # Dependencies and tests
 
-Only [swarm/](../swarm/) belongs in your skills directory. Run the checks below from the extracted repository root. They use disposable local data and synthetic assignments. They never need a Codex account or model calls.
+Only [swarm/](../swarm/) belongs in your skills directory. Run the checks below from the extracted repository root. They use disposable local data and synthetic assignments. They require no account or model calls.
 
 ## Runtime
 
-- **Codex** loads [SKILL.md](../swarm/SKILL.md) and coordinates native workers. Delegation, model metadata, reasoning levels and automatic side-panel opening depend on the host. The helper records assignments and requests. It cannot enforce file permissions, change a model or interrupt a thread.
+- **Codex and Claude Code** load the same [SKILL.md](../swarm/SKILL.md) and coordinate native workers. Delegation, model metadata, reasoning levels and automatic side-panel opening depend on the host. The helper records assignments and requests. It cannot enforce file permissions, change a model or interrupt a thread.
 - **Python 3.10+** with `sqlite3` runs [board.py](../swarm/scripts/board.py) and its sibling modules. Check your interpreter with `python -B -c "import sys, sqlite3; print(sys.version, sqlite3.sqlite_version)"`. Use `py -3` on Windows or `python3` on macOS and Linux if needed. Board storage needs a writable local filesystem.
 - **A modern browser** runs the pixel panel. The scripts, artwork and Jersey 10 font are bundled. The live viewer uses `127.0.0.1` and an available port. The static demo uses a local file URL ending in `index.html#demo`. Its icon is a copy of [the skill icon](../swarm/assets/swarm.png) because there’s no server to route the request. The [SIL Open Font License](../swarm/panel/OFL.txt) covers the bundled font.
 
@@ -38,6 +38,6 @@ node tests/test_interface.cjs
 
 If you already have Google Chrome, set `SWARM_TEST_CHANNEL` to `chrome` to use it and skip the Chromium download. The test uses `python` on Windows and `python3` elsewhere. Set `SWARM_TEST_PYTHON` to an interpreter executable if needed.
 
-The check opens both offline simulations and a disposable loopback board. It exercises profile search, draft retention, messages, acknowledgments, pause, resume, stop confirmation, follow-ups and five viewport widths. Model names and thread IDs are fixtures. Passing these checks establishes local behavior only. It does not verify native agent dispatch, account limits, billing or the Codex app’s skill discovery.
+The check opens both offline simulations and a disposable loopback board. It exercises profile search, draft retention, messages, acknowledgments, pause, resume, stop confirmation, follow-ups and five viewport widths. Model names and thread IDs are fixtures. Passing these checks establishes local behavior only. Native agent dispatch, account limits, billing and skill discovery require separate checks.
 
 [Back to installation](../README.md)

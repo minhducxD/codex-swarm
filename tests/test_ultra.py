@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -178,13 +179,31 @@ class UltraTests(unittest.TestCase):
         self.assertEqual(len(self.cli("read", "agent0")["events"]), 2)
         self.assertEqual(self.cli("status")["occupied"], 23)
 
-    def test_default_limits_follow_mode(self):
-        self.settings(self.cli("new", "--goal", "Review"), "quality", 2)
-        for mode in ("balanced", "economy"):
-            self.settings(self.cli("configure", "--mode", mode), mode, 2)
-        self.settings(self.cli("configure", "--mode", "ultra", "--lead", "persistent"),
-                      "ultra", None, "persistent")
-        self.settings(self.cli("status"), "ultra", None, "persistent")
+    def test_automatic_team_size_in_every_mode(self):
+        self.settings(self.cli("new", "--goal", "Review"), "quality", None)
+        for index, mode in enumerate(("quality", "balanced", "economy", "ultra")):
+            with self.subTest(mode=mode):
+                lead = "persistent" if index % 2 else "selected"
+                self.settings(self.cli("configure", "--mode", mode, "--lead", lead), mode, None, lead)
+                wave = ["wave"]
+                for n in range(5):
+                    name = f"{mode}-{n}"
+                    wave.extend(["--member", name, "medium", name, f"Review {name}"])
+                self.assertEqual(len(self.cli(*wave)["reservations"]), 5)
+                status = self.cli("status")
+                self.settings(status, mode, None, lead)
+                self.assertEqual(status["occupied"], (index + 1) * 5)
+
+    def test_resume_previous_automatic_two(self):
+        self.cli("new", "--goal", "Previous defaults")
+        with sqlite3.connect(self.board) as db:
+            db.execute("UPDATE board SET slots=2, slot_policy='auto'")
+        db.close()
+        self.settings(self.cli("start", "--no-panel"), "quality", None)
+        for n in range(3):
+            self.cli("queue", f"reader{n}", f"Review section {n}")
+            self.reserve(f"reader{n}")
+        self.assertEqual(self.cli("status")["occupied"], 3)
 
     def test_configured_cap_survives_mode_change(self):
         self.settings(self.cli("new", "--goal", "Review", "--mode", "ultra"), "ultra", None)
@@ -206,7 +225,8 @@ class UltraTests(unittest.TestCase):
         self.cli("bind", "three", "thread-three")
         before = self.cli("status")
         self.settings(before, "ultra", None)
-        self.settings(self.cli("configure", "--mode", "quality"), "quality", 2)
+        self.settings(self.cli("configure", "--mode", "quality"), "quality", None)
+        self.settings(self.cli("configure", "--slots", "2"), "quality", 2)
         after = self.cli("status")
         self.settings(after, "quality", 2)
         self.assertEqual(after["occupied"], 3)
@@ -225,7 +245,7 @@ class UltraTests(unittest.TestCase):
         self.reserve("owner")
         self.reserve("reader", error="slot")
         self.settings(self.cli("configure", "--mode", "balanced"), "balanced", 1)
-        self.settings(self.cli("configure", "--slots", "auto"), "balanced", 2)
+        self.settings(self.cli("configure", "--slots", "auto"), "balanced", None)
         self.settings(self.cli("configure", "--mode", "ultra"), "ultra", None)
         self.reserve("reader")
         self.reserve("page", error="overlap")

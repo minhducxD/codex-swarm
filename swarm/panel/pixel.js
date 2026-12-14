@@ -118,7 +118,7 @@ function memberSpecs(member){
   const modelText=model?model+mark:"Model unavailable";
   const effortText=label?(label+(info?.effort?mark:" (requested)")):"Effort unavailable";
   return {raw,modelText,effortText,effort,summary:modelText+" · "+effortText,
-          origin:({thread:"Codex thread",demo:"Simulation",requested:"Requested model",inherited:"Inherited model"})[info?.source]};
+          origin:({thread:"Reported by host",demo:"Simulation",requested:"Requested model",inherited:"Inherited model"})[info?.source]};
 }
 const roomCount=()=>Math.max(1,Math.ceil((people.length-1)/state.capacity));
 const roomOf=m=>Math.max(0,Math.floor((m.id-1)/state.capacity));
@@ -580,7 +580,7 @@ function indicate(ok=true) {
   c.className=ok?(isDemo()?"warn":"ok"):"warn";
   c.textContent=!ok?"Disconnected":isDemo()?"Simulation":"Board connected";
   $("error").hidden=ok;
-  if(!ok)$("error").textContent="Board unavailable. The last snapshot may be out of date. Ask Codex to reopen the pixel panel if the session expired.";
+  if(!ok)$("error").textContent="Board unavailable. The last snapshot may be out of date. Ask the lead to reopen the pixel panel if the session expired.";
 }
 function update(next,reset=false){
   const onLast=!state.playing&&(!data||state.step===data.events.length);

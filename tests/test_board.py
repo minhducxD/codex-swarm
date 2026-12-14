@@ -36,6 +36,7 @@ class BoardTest(unittest.TestCase):
         return json.loads(info)
 
     def test_completion_and_release_are_separate(self):
+        self.run_command("configure", "--slots", "2")
         for index in range(3):
             self.run_command("queue", f"w{index}", f"Check passage {index}")
         for index in range(2):
@@ -56,6 +57,7 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(self.run_command("status")["occupied"], 1)
 
     def test_concurrent_claims_and_reports_before_binding(self):
+        self.run_command("configure", "--slots", "2")
         names = ["guide", "sources", "media", "editor", "other"]
         for name in names:
             self.run_command("queue", name, "Independent slice")

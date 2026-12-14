@@ -55,7 +55,7 @@ LEADS = ("selected", "persistent")
 EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra")
 DEFAULT_MODE = "quality"
 DEFAULT_LEAD = "selected"
-DEFAULT_SLOTS = 2
+LEGACY_DEFAULT_SLOTS = 2
 DECISION_FIELDS = ("requested_effort", "mode_at_reservation", "lead_at_reservation", "basis")
 
 
@@ -71,8 +71,8 @@ def routing(mode, lead, slot_request):
     # Only the coordinator chooses an effort. The lead field records intent, not a model switch.
     require(mode in MODES and lead in LEADS, "invalid routing settings")
     automatic = slot_request == "auto"
-    slots = (None if mode == "ultra" else DEFAULT_SLOTS) if automatic else slot_request
-    require((automatic and mode == "ultra") or (type(slots) is int and 0 < slots < 2**63),
+    slots = None if automatic else slot_request
+    require(automatic or (type(slots) is int and 0 < slots < 2**63),
             "invalid board capacity")
     return {"mode": mode, "lead": lead, "guidance": MODES[mode],
             "slots": slots, "slot_policy": "auto" if automatic else "explicit"}
@@ -81,7 +81,7 @@ def routing(mode, lead, slot_request):
 def current_slots(config):
     # Earlier boards stored the effective count alone. Preserve nonstandard counts.
     policy = config.get("slot_policy")
-    if policy == "auto" or (policy is None and config["slots"] == DEFAULT_SLOTS):
+    if policy == "auto" or (policy is None and config["slots"] == LEGACY_DEFAULT_SLOTS):
         return "auto"
     return config["slots"]
 
@@ -142,7 +142,7 @@ def arguments():
     new = commands.add_parser("new", allow_abbrev=False)
     new.add_argument("--goal", required=True)
     start = commands.add_parser("start", allow_abbrev=False,
-                                help="Create or reopen a swarm and prepare its Codex side panel")
+                                help="Create or reopen a swarm and prepare its local panel")
     start.add_argument("--goal", help="Goal of a new run. Omit when resuming with --board")
     start.add_argument("--no-panel", action="store_true", help="Keep this invocation headless")
     profile_args(start)
@@ -150,9 +150,9 @@ def arguments():
     for command in (new, configure, start):
         command.add_argument("--mode", choices=tuple(MODES))
         command.add_argument("--slots", type=parse_slots, metavar="N|auto",
-                             help="Override worker capacity or use the mode default (Ultra has no board cap)")
+                             help="Set a positive worker limit or use auto for no board limit in any mode")
         command.add_argument("--lead", choices=LEADS,
-                             help="Record the intended lead setting. Choose Persistent in Codex itself.")
+                             help="Record the intended lead setting. Select Persistent in the host if available.")
     new.set_defaults(mode=DEFAULT_MODE, lead=DEFAULT_LEAD, slots="auto")
     wave = commands.add_parser("wave", allow_abbrev=False,
                                help="Reserve independent read-only assignments in one transaction")
@@ -278,7 +278,7 @@ def require_room(db, board, count):
 
 
 def with_spawn_args(item):
-    # Only validated settings go into the host's dispatch arguments.
+    # Codex accepts spawn_args. Other hosts use requested_effort with their own native tools.
     return {**item, "spawn_args": {"agent_type": "default", "fork_context": False,
                                    "reasoning_effort": item["requested_effort"]}}
 

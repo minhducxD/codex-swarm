@@ -1,63 +1,39 @@
 # Codex Swarm
 
-A Codex skill by Duc.
+A pixel workspace for **Codex** and **Claude Code**, by Duc.
 
-I built Swarm to see who’s doing what in a Codex run. Click a desk to read a worker’s assignment, check sources or send a question. The lead stays in your chat and checks the results.
+See who’s working on what. Click a desk to check a worker’s model, effort, assignment and sources. Send a question, change direction or pause the worker while the rest of the team keeps going.
 
-![Swarm’s pixel panel with a simulated team](docs/panel.png)
+## Install from chat
 
-## Install
-
-1. [Download the ZIP from main](https://github.com/minhducxD/codex-swarm/archive/refs/heads/main.zip) and extract `codex-swarm-main`.
-2. Copy **only the [swarm](swarm/) folder** into your [user skills directory](https://developers.openai.com/codex/skills/). Create missing folders as needed.
-
-| System | Where to paste `swarm` |
-| --- | --- |
-| Windows | Enter `%USERPROFILE%\.agents\skills` in File Explorer |
-| macOS | In Finder, press ⇧⌘G and enter `~/.agents/skills` |
-| Linux | In your file manager, open `~/.agents/skills` with Ctrl+L |
-
-Check for `skills/swarm/SKILL.md`. Open a fresh chat and restart Codex if Swarm is missing. Keep one copy. If Codex already finds Swarm in `~/.codex/skills`, update it there after finishing active runs.
-
-## Try it without writing files
-
-Paste this into Codex, then open the returned URL in a local browser.
+Paste this into **Codex** or **Claude Code** on your computer. If your app can’t open GitHub, attach the [repository ZIP](https://github.com/minhducxD/codex-swarm/archive/refs/heads/main.zip) with the same message.
 
 ```text
-$swarm Give me just the local file URL for panel/index.html#demo in this skill. Do not create a board, start a server, launch workers or write files.
+Install Swarm for this app across my projects from https://github.com/minhducxD/codex-swarm or the attached ZIP.
+Follow docs/install.md, back up existing settings and verify the install without starting workers.
+Set this app’s per-session subagent ceiling to 10,000 if supported.
 ```
 
-Look for **Simulation**. Select a worker in **Members** and try **Pause**. The 23 workers, model labels and replies are examples. Change `#demo` to `#small` and reload for five workers.
+The last line raises the limit for **all projects in that app**. Leave it out to keep your current setting. The lead chooses the team size. More workers can use more of your plan.
 
-## Run a real task
+![Swarm’s pixel panel showing a simulated team](docs/panel.png)
 
-You’ll need Codex with local skills and shell access, Python 3.10+ with `sqlite3`, and a writable local folder. Delegation requires native Codex subagents. No pip packages, Node.js or separate API key are needed for Swarm.
+## Try it
+
+Start a fresh chat in a project. Use `$swarm` in Codex or `/swarm` in Claude Code.
 
 ```text
-$swarm balanced Review this README with at most two workers. Check the install steps and local links. Report findings only. Don’t edit project files or contact external services.
+$swarm Review this project’s README. Check the setup steps and links. Report findings only.
 ```
 
-| Mode | How the lead assigns work |
-| --- | --- |
-| `$swarm` or `$swarm quality` | Default. Spend more effort on high-impact decisions. |
-| `$swarm ultra` | Run independent tasks in parallel as capacity allows. Usage can rise. |
-| `$swarm balanced` | Weigh quality, time and usage together. |
-| `$swarm economy` | Reuse results and favor simpler checks. |
+```text
+/swarm ultra Research five content ideas. Split the research by audience and avoid duplicate sources.
+```
 
-All modes except Ultra default to two open worker slots. Ultra has no fixed skill cap. You can set a limit in your prompt. Codex permissions, available models and usage limits still apply.
+**Quality** is the default. **Ultra** prioritizes parallel work, **Balanced** weighs time against quality, and **Economy** favors lower usage. Add “use at most three workers” to limit one run.
 
-## Live panel
+Codex Desktop can open the panel beside your chat. Claude Code gives you a private browser link. Use `--no-panel` for chat only. Panel requests take effect at checkpoints. Look for acknowledgment in **Members**.
 
-**Board** shows updates, **Shared** collects findings and **Graph** replays messages. In **Members**, pause, resume and stop send requests. Wait for acknowledgment or confirmed closure. Ask `$swarm check requests` in the original chat if a request is pending.
+For a preview with no live workers, ask your app to show the offline Swarm demo. Live runs need local shell access and Python 3.10+ with SQLite.
 
-The viewer needs loopback access. If the side panel is unavailable, use the private link on the same computer. Add `--no-panel` after `$swarm` to stay in chat. Resume with the saved board path in the original project directory.
-
-## Privacy and removal
-
-Live runs save paths, messages, findings, thread IDs and settings locally. Keep secrets off the board. Anyone who can open the private viewer link can read the board and send requests. Normal Codex processing still applies.
-
-Data lives in `%LOCALAPPDATA%\CodexSwarm` on Windows or `~/.local/state/CodexSwarm` on macOS and Linux. `SWARM_STATE_DIR` overrides this for all members using it.
-
-To uninstall, finish runs, close the panel and remove the installed `swarm` folder. Saved boards remain. Delete unwanted data separately after viewers exit. Viewers expire after 30 minutes without requests or eight hours total.
-
-[Skill instructions](swarm/SKILL.md) · [Dependencies and tests](docs/testing.md) · [Jersey 10 font license](swarm/panel/OFL.txt)
+[Setup and removal](docs/install.md) · [Skill](swarm/SKILL.md) · [Tests](docs/testing.md) · [Font license](swarm/panel/OFL.txt)

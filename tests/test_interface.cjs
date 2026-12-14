@@ -66,6 +66,7 @@ async function run(){
     await expectText("GPT-6.3 Astra");
     await expectText("Max");
     await expectText("GPT-5.4 Mini");
+    await expectText("Reported by host");
     await expectText("Medium");
     await expectText("Requested effort · high");
     await expectText("Model unavailable");
@@ -108,6 +109,10 @@ async function run(){
     assert.equal(cmd("status").occupied,0);
     await noOverflow();
     await page.getByRole("searchbox",{name:"Find a member, model or effort"}).fill("5.4-mini");
+    await expectText("1 of 3");
+    cmd("profile","lead","--model","claude-opus-test","--effort","high");
+    await page.getByRole("searchbox",{name:"Find a member, model or effort"}).fill("claude-opus-test");
+    await expectText("claude-opus-test");
     await expectText("1 of 3");
     const saved=cmd("status");
     await page.locator("#source").selectOption("large");

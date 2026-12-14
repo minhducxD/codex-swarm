@@ -20,7 +20,7 @@ import unittest
 BOARD = Path(os.getenv("SWARM_TEST_SCRIPT", Path(__file__).resolve().parents[1] / "swarm/scripts/board.py")).resolve()
 PANEL = BOARD.with_name("panel.py")
 HOST = "127.0.0.1"
-DEFAULTS = ("quality", "selected", 2)
+DEFAULTS = ("quality", "selected", None)
 
 
 class StartTest(unittest.TestCase):
