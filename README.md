@@ -4,6 +4,8 @@ A pixel workspace for **Codex** and **Claude Code**, by Duc.
 
 See who’s working on what. Click a desk to check a worker’s model, effort, assignment and sources. Send a question, change direction or pause the worker while the rest of the team keeps going.
 
+Open **Overview** to see progress, stalled tasks and verification results. Filter the Board by channel to follow one group. The lead can reuse earlier findings, route helpers through a captain and put parallel authors in separate Git copies.
+
 ## Install from chat
 
 Paste this into **Codex** or **Claude Code** on your computer. If your app can’t open GitHub, attach the [repository ZIP](https://github.com/minhducxD/codex-swarm/archive/refs/heads/main.zip) with the same message.
@@ -34,8 +36,10 @@ $swarm Review this project’s README. Check the setup steps and links. Report f
 
 Swarm asks **Codex Desktop** and **Claude Code Desktop** to open the live panel beside your chat automatically. In Claude, use a local Code session with [Browser tools](https://code.claude.com/docs/en/desktop#preview-your-app) enabled. If the pane stays collapsed, press **Ctrl+Shift+B** on Windows or **Cmd+Shift+B** on Mac. Terminals and sessions without browser tools get a private local link.
 
+Add “use Persistent for the lead” and select it in your app if supported. This works with any mode. Worker effort stays independent. Native concurrency, depth and quota still apply.
+
 Use `--no-panel` for chat only. Panel requests take effect at checkpoints. Look for acknowledgment in **Members**.
 
 For a preview with no live workers, ask your app to show the offline Swarm demo. Live runs need local shell access and Python 3.10+ with SQLite.
 
-[Setup and removal](docs/install.md) · [Skill](swarm/SKILL.md) · [Tests](docs/testing.md) · [Font license](swarm/panel/OFL.txt)
+[How the nine upgrades compare with Antigravity](docs/coordination.md) · [Setup and removal](docs/install.md) · [Skill](swarm/SKILL.md) · [Tests](docs/testing.md) · [Font license](swarm/panel/OFL.txt)

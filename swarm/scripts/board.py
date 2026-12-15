@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path, PureWindowsPath
 
 import controls
+import coordination as coord
 import work_claims
 
 
@@ -139,6 +140,7 @@ def arguments():
     parser = Parser(allow_abbrev=False, description=__doc__)
     parser.add_argument("--board", type=Path)
     commands = parser.add_subparsers(dest="cmd", required=True)
+    coord.arguments(commands, EFFORTS)
     new = commands.add_parser("new", allow_abbrev=False)
     new.add_argument("--goal", required=True)
     start = commands.add_parser("start", allow_abbrev=False,
@@ -176,6 +178,7 @@ def arguments():
         if command == "shared":
             sub.add_argument("--query", help="Find an assignment, shared source or announcement")
         if command == "queue":
+            coord.team_args(sub)
             sub.add_argument("--write", action="append", default=[], metavar="REL")
             sub.add_argument("--scope", help="Stable identifier for the question, audience and source set")
         if command == "source":
@@ -184,6 +187,8 @@ def arguments():
             sub.add_argument("--effort", required=True, choices=EFFORTS,
                              help="Effort the lead selected for this worker")
             sub.add_argument("--basis", help="Short task characteristic, e.g. composition review")
+        if command in ("read", "post"):
+            sub.add_argument("--channel", help="Send to a channel, or explicitly read its history")
         if command == "read":
             sub.add_argument("--after", type=int, default=0)
             sub.add_argument("--wait", type=float, default=0)
@@ -308,11 +313,28 @@ def reserve_readers(db, members, board):
     # Count only distinct work. A failed check rolls back the entire batch.
     if reservations:
         require_room(db, board, 0)
+    candidates = work_claims.similar_jobs_batch(db, [(t["name"], t["brief"], []) for t in reservations])
+    for t in reservations:
+        coord.pulse(db, t["name"], "reserved")
+        if candidates[t["name"]]:
+            t["similar"] = candidates[t["name"]]
     return {"reservations": reservations, "reused": reused, "slots": board["slots"], "mode": board["mode"]}
 
 
 def dispatch(db, args, project, board):
     cmd = args.cmd
+    if cmd == "workspace":
+        import workspace
+        require(args.action in ("create", "status", "remove"), "expected create, status or remove")
+        return workspace.manage(db, project, args.board, args.name, args.action)
+    if cmd == "watch":
+        return coord.overview(db)
+    if cmd == "similar":
+        return {"similar": work_claims.similar_jobs(db, args.text, claims(project, args.write))}
+    if cmd in ("queue", "wave", "revise", "rework"):
+        db.execute("DELETE FROM completion")
+    if cmd in ("team", "channel", "context", "review", "pulse", "recover", "finish", "cancel", "rework"):
+        return coord.extra(db, args, send)
     if cmd == "ack":
         return controls.acknowledge(db, args.name, args.number, args.text, send)
     if cmd == "start":
@@ -336,7 +358,9 @@ def dispatch(db, args, project, board):
         return reserve_readers(db, args.member, board)
     if cmd == "source":
         controls.guard(db, args.name, cmd)
-        return work_claims.source(db, args.name, args.ref, args.finding)
+        result = work_claims.source(db, args.name, args.ref, args.finding)
+        coord.touch(db, args.name)
+        return result
     if cmd in ("read", "status", "shared"):
         # The cursor and returned rows belong to the same read snapshot.
         cursor = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
@@ -356,19 +380,19 @@ def dispatch(db, args, project, board):
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sources'").fetchone():
                 sources = [dict(row) for row in db.execute(
                     "SELECT ref,owner,finding FROM sources ORDER BY rowid DESC") if matches(dict(row))]
-            posts = [dict(row) for row in db.execute(
-                "SELECT id,sender,text FROM events WHERE recipient='all' ORDER BY id DESC")
+            areas = coord.exists(db)
+            sql = ("SELECT e.id,e.sender,e.text,a.channel FROM events e LEFT JOIN areas a ON a.event=e.id "
+                   "WHERE e.recipient='all' ORDER BY e.id DESC" if areas else
+                   "SELECT id,sender,text FROM events WHERE recipient='all' ORDER BY id DESC")
+            posts = [{k: row[k] for k in row.keys() if row[k] is not None} for row in db.execute(sql)
                 if matches(dict(row))]
             return {"goal": board["goal"], "assignments": assignments, "sources": sources,
                     "announcements": posts, "cursor": cursor}
         if cmd == "read":
             require(args.who == "all" or member(db, args.who), "unknown reader")
-            events = db.execute("""
-                SELECT * FROM events WHERE id > ? AND (? = 'all' OR recipient IN (?, 'all'))
-                ORDER BY id
-            """, (args.after, args.who, args.who))
+            events = coord.events(db, args.who, args.after, args.channel)
             inbox = controls.history(db, None if args.who == "all" else args.who, current=True)
-            return {"events": [dict(row) for row in events], "cursor": cursor,
+            return {"events": events, "cursor": cursor,
                     **({"controls": inbox} if inbox else {})}
         if args.member:
             row = db.execute("SELECT * FROM tasks WHERE name=?", (args.member,)).fetchone()
@@ -378,17 +402,21 @@ def dispatch(db, args, project, board):
             tasks = [task(row) for row in db.execute("SELECT * FROM tasks ORDER BY rowid")]
         inbox = controls.history(db, args.member)
         return {**board, "tasks": tasks, "profiles": profiles(db, args.member),
+                **({"team": coord.metadata(db, args.member)} if args.member else {"overview": coord.overview(db)}),
                 **({"controls": inbox} if inbox else {}),
                 "occupied": occupied_count(db), "cursor": cursor}
 
     if cmd == "post":
         require(member(db, args.sender), "unknown sender")
         require(args.recipient == "all" or member(db, args.recipient), "unknown recipient")
-        return send(db, cmd, args.sender, args.recipient, args.text)
+        result = coord.route_post(db, args, send)
+        coord.touch(db, args.sender)
+        return result
 
     if cmd == "queue":
         require(args.name.casefold() not in ("lead", "all", "@panel"), "reserved name")
         paths = claims(project, args.write)
+        candidates = work_claims.similar_jobs(db, args.text, paths)
         key = work_claims.brief_key(args.text, paths)
         scope = work_claims.normalize(args.scope) if args.scope else None
         match = work_claims.matching_job(db, board["mode"], scope, key)
@@ -404,7 +432,12 @@ def dispatch(db, args, project, board):
     if cmd in ("report", "revise", "close"):
         controls.guard(db, args.name, cmd)
     if cmd == "queue":
+        if args.role or args.parent or args.channel:
+            item["team"] = coord.team(db, args)
+        if candidates:
+            item["similar"] = candidates
         return item
+    coord.before_transition(db, args.name, cmd)
     if cmd == "reserve":
         require(state == "queued", "expected queued task")
         match = work_claims.matching_job(db, board["mode"], item["scope"], row["brief_key"], args.name)
@@ -431,7 +464,8 @@ def dispatch(db, args, project, board):
         item.update(dict.fromkeys(DECISION_FIELDS))
     elif cmd == "report":
         require(state == "reserved", "expected reserved task")
-        send(db, cmd, args.name, "lead", args.text)
+        require(coord.metadata(db, args.name).get("phase") != "quota", "resolve quota before reporting")
+        send(db, cmd, args.name, coord.metadata(db, args.name)["parent"], args.text)
         item["state"] = "reported"
     elif cmd == "revise":
         require(state == "reported" and thread is not None, "expected bound reported task")
@@ -442,6 +476,9 @@ def dispatch(db, args, project, board):
         item.update(state="closed", reason=args.text)
     if cmd in ("report", "unreserve", "close"):
         db.execute("DELETE FROM sources WHERE owner=? AND finding IS NULL", (args.name,))
+    if cmd != "bind" or not coord.metadata(db, args.name).get("phase") in ("working", "waiting", "blocked", "quota", "reported"):
+        phase = "working" if cmd in ("bind", "revise") else item["state"]
+        coord.pulse(db, args.name, phase, getattr(args, "text", ""))
     db.execute("""UPDATE tasks SET state=:state,thread=:thread,reason=:reason,
                requested_effort=:requested_effort,mode_at_reservation=:mode_at_reservation,
                lead_at_reservation=:lead_at_reservation,basis=:basis WHERE name=:name""", item)
@@ -462,6 +499,7 @@ def run(args):
                 db.executescript(SCHEMA)
                 add_routing(db)
                 work_claims.ensure_schema(db)
+                coord.ensure_schema(db)
                 db.execute("""INSERT INTO board(project,path,goal,slots,mode,lead,slot_policy)
                               VALUES(?,?,?,?,?,?,?)""",
                            (*origin, args.goal, settings["slots"], args.mode, args.lead,
@@ -477,7 +515,7 @@ def run(args):
                 db.execute(f"PRAGMA busy_timeout={ms}")
             with db:
                 # Serialize every check and mutation, including any associated message.
-                reading = args.cmd in ("status", "read", "shared") or (args.cmd == "start" and not args.model)
+                reading = args.cmd in ("status", "read", "shared", "watch", "context", "similar") or (args.cmd == "start" and not args.model)
                 db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM board WHERE project=? AND path=?", origin).fetchone()
                 require(row, "board origin mismatch")
@@ -487,15 +525,21 @@ def run(args):
                     db.execute("ALTER TABLE board ADD COLUMN slot_policy TEXT")
                 if not reading:
                     work_claims.ensure_schema(db)
+                    coord.ensure_schema(db)
                 config = dict(row)
                 board = {"goal": row["goal"],
                          **routing(config.get("mode", DEFAULT_MODE), config.get("lead", DEFAULT_LEAD),
                                    current_slots(config))}
                 result = dispatch(db, args, project, board)
-            remaining = deadline - time.monotonic()
-            if (args.cmd != "read" or result["events"] or remaining <= 0 or
-                    any(r["status"] in ("pending", "forwarded") for r in result.get("controls", []))):
-                return result
+                remaining = deadline - time.monotonic()
+                if (args.cmd != "read" or result["events"] or remaining <= 0 or
+                        any(r["status"] in ("pending", "forwarded") for r in result.get("controls", []))):
+                    # Only build a roster once per returned inbox, in its read snapshot.
+                    if args.cmd == "read" and args.who in ("all", "lead"):
+                        alerts = coord.overview(db)["alerts"]
+                        if alerts:
+                            result["alerts"] = alerts
+                    return result
             time.sleep(min(0.1, remaining))
 
 

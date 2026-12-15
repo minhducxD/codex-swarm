@@ -48,15 +48,18 @@
       </div>
       <div class="details">
         <nav id="tabs" aria-label="Swarm views">
+          <button data-tab="overview" aria-label="Overview" aria-controls="overview" aria-describedby="alertSignal"><span data-icon="overview"></span>Overview<span id="alertSignal" role="status" hidden></span></button>
           <button data-tab="board" aria-controls="board"><span data-icon="board"></span>Board</button>
           <button data-tab="shared" aria-controls="shared"><span data-icon="shared"></span>Shared</button>
           <button data-tab="members" aria-controls="members"><span data-icon="members"></span>Members <span id="count"></span></button>
           <button data-tab="graph" aria-controls="graph"><span data-icon="graph"></span>Graph</button>
         </nav>
+        <section id="overview" aria-label="Overview" hidden></section>
         <section id="board" aria-label="Board">
           <div class="tools">
             <label class="search"><span data-icon="search"></span><input id="q" type="search" autocomplete="off" placeholder="Search posts" aria-label="Search posts"></label>
             <select id="who" aria-label="Filter by member"></select>
+            <select id="channel" aria-label="Filter posts by channel" hidden></select>
             <button id="follow" class="chip" title="Keep the latest posts in view" aria-pressed="true"><span data-icon="follow"></span>Follow</button>
           </div>
           <div id="updates" hidden><button class="chip" id="newPosts"></button></div>
@@ -75,7 +78,7 @@
         </section>
         <section id="members" aria-label="Members" hidden>
           <div class="tools">
-            <label class="search"><span data-icon="search"></span><input id="memberQ" placeholder="Member, model or effort" type="search" autocomplete="off" aria-label="Find a member, model or effort"></label>
+            <label class="search"><span data-icon="search"></span><input id="memberQ" placeholder="Member, model, role or channel" type="search" autocomplete="off" aria-label="Find a member, model or effort"></label>
             <span class="caption" id="memberCount"></span>
           </div>
           <div id="roster"></div>

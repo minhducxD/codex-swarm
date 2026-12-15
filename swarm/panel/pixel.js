@@ -16,6 +16,7 @@ const icons={
   right:"M5 2h2v2h2v2h2v4H9v2H7v2H5v-3h2V9h2V7H7V5H5z",
   left:"M11 2H9v2H7v2H5v4h2v2h2v2h2v-3H9V9H7V7h2V5h2z",
   arrow:"M9 3h2v2h2v2h2v2h-2v2h-2v2H9v-2h2V9H1V7h10V5H9z",
+  overview:"M1 1h6v6H1zM9 1h6v4H9zM1 9h6v6H1zM9 7h6v8H9z",
   board:"M1 2h14v10H7v2H5v1H3v-3H1zM3 4v6h10V4zM5 6h6v2H5z",
   members:"M4 2h4v5H4zM10 4h3v4h-3zM3 8h6v2h2v4H1v-4h2zM11 9h3v1h1v4h-3v-4h-1z",
   graph:"M5 1h6v5H9v1h4v3h2v5h-5v-5h1V9H5v1h1v5H1v-5h2V7h4V6H5z",
@@ -218,17 +219,121 @@ function tab(key){
 }
 function renderCurrent(){
   if(!data)return;
+  if(state.tab==="overview")renderOverview();
   if(state.tab==="board")renderFeed();
   if(state.tab==="members")renderRoster();
   if(state.tab==="shared")renderShared();
   if(state.tab==="graph")renderGraph();
 }
 $("tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+// Direct messages without a channel belong only in the unfiltered feed.
+const channelOf=e=>e.channel||(e.recipient==="all"?"main":"");
+let channels=new Map();
+function updateChannels(){
+  const picker=$("channel"), selected=picker.value;
+  channels=new Map([["main",{name:"main",topic:"Broadcasts to everyone",posts:0}]]);
+  for(const c of data.overview?.channels||[])channels.set(c.name,{...c,posts:0});
+  for(const event of data.events){
+    const name=channelOf(event);
+    if(!name)continue;
+    if(!channels.has(name))channels.set(name,{name,posts:0});
+    channels.get(name).posts++;
+  }
+  picker.hidden=!data.overview&&channels.size===1&&!data.events.some(e=>e.channel);
+  const names=[...channels.keys()];
+  if(picker.length!==names.length+1||names.some((name,i)=>picker.options[i+1].value!==name)){
+    picker.replaceChildren(new Option("All channels",""),...names.map(name=>new Option("#"+name,name)));
+    if(channels.has(selected))picker.value=selected;
+  }
+}
+function openPosts(member,channel){
+  $("who").value=member;$("channel").value=channel;$("q").value="";
+  state.last=data.cursor;state.limit=40;tab("board");
+  $("tabs").scrollIntoView({block:"nearest"});
+}
+function renderOverview(){
+  const box=$("overview"), overview=data.overview;
+  const stages=["queued","reserved","reported","closed"];
+  const counts=overview?.counts||{};
+  const summary=el("div","summary"),header=el("div","titleline");
+  const bar=el("div","progress"),stats=el("div","stats");
+  bar.setAttribute("aria-hidden","true");
+  header.append(el("h3","","Assignments"),el("span","caption",data.tasks.length+" total"));
+  if(overview?.finished)header.append(el("span","finished","Finished"));
+  for(const stage of stages){
+    const count=counts[stage]??data.tasks.filter(t=>t.state===stage).length;
+    const stat=el("div","stat "+stage);
+    stat.append(el("strong","",count),el("span","caption",stage));
+    stats.append(stat);
+    if(count){
+      const part=el("span",stage);
+      part.style.flexGrow=count;bar.append(part);
+    }
+  }
+  summary.append(header,bar,stats);
+  box.replaceChildren(summary);
+  function heading(label,count){
+    const title=el("h3","sharedTitle",label);
+    if(count)title.append(el("span","tiny",count));
+    box.append(title);
+  }
+  const alerts=overview?.alerts||[],reviews=overview?.reviews||[];
+  if(overview){
+    heading("Needs attention",alerts.length);
+    if(!alerts.length)box.append(el("p","caption","No current alerts."));
+    for(const item of alerts){
+      const row=el("article","alertItem"),line=el("div","tagrow");
+      line.append(el("span","alertKind",item.kind.replaceAll("_"," ")));
+      if(item.member)line.append(nameButton(item.member));
+      row.append(line,el("p","",item.detail));
+      if(item.action){
+        const next=el("p","nextStep");
+        next.append(el("strong","","Next · "),item.action);row.append(next);
+      }
+      box.append(row);
+    }
+    heading("Reviews",reviews.length);
+    if(!reviews.length)box.append(el("p","caption","No reviews requested."));
+    for(const review of reviews){
+      const row=el("article","sharedItem"),line=el("div","tagrow");
+      line.append(el("span","caption","Author"),nameButton(review.author),
+        el("span","caption","· Verifier"),nameButton(review.verifier),
+        el("span","right verdict "+(review.status==="pass"?"ok":"warn"),review.status));
+      row.append(line);
+      if(review.evidence)row.append(el("p","",review.evidence));
+      box.append(row);
+    }
+  }else{
+    box.append(el("p","caption","This snapshot includes no alert or review data."));
+  }
+  if($("channel").hidden)return;
+  heading("Channels",channels.size);
+  for(const c of channels.values()){
+    const row=el("article","sharedItem"),line=el("div","tagrow");
+    const jump=button("#"+c.name,()=>openPosts("",c.name),"channelJump");
+    jump.append(icon("arrow"));
+    line.append(jump,el("span","right caption",c.posts+" "+(c.posts===1?"post":"posts")));
+    row.append(line);
+    if(c.topic)row.append(el("p","",c.topic));
+    if(c.members?.length){
+      const names=el("div","tagrow");
+      for(const name of c.members)names.append(nameButton(name));
+      row.append(names);
+    }
+    box.append(row);
+  }
+}
 function postView(e){
   const n=el("article","post"),h=el("div","post-head"),b=el("div");
-  const from=who(e.sender)||people[0],to=nameButton(e.recipient);to.className="to";
-  h.append(nameButton(e.sender),icon("arrow"),to);
+  const from=who(e.sender)||people[0];
+  const channel=channelOf(e);
+  h.append(nameButton(e.sender),icon("arrow"));
+  if(e.recipient!=="all"||$("channel").hidden){
+    const to=nameButton(e.recipient);to.className="to";h.append(to);
+  }
+  if(channel&&!$("channel").hidden)h.append(el("span","tiny","#"+channel));
   if(e.kind==="report")h.append(el("span","pin","Report"));
+  if(e.kind==="review")h.append(el("span","pin","Review"));
   if(e.kind==="revise")h.append(el("span","pin","Revision"));
   if(e.kind==="request")h.append(el("span","pin","Request"));
   if(e.kind==="ack")h.append(el("span","pin","Reply"));
@@ -238,8 +343,9 @@ function postView(e){
 }
 function has(s,term){return String(s||"").toLowerCase().includes(term.trim().toLowerCase());}
 function renderFeed(){
-  const q=$("q").value, filter=$("who").value;
-  const rows=data.events.filter(e=>(!filter||[e.sender,e.recipient].includes(filter))&&
+  const q=$("q").value, filter=$("who").value, channel=$("channel").value;
+  const rows=data.events.filter(e=>(!channel||channelOf(e)===channel)&&
+    (!filter||[e.sender,e.recipient].includes(filter))&&
     has([e.text,e.kind,e.sender,e.recipient,display(e.sender),display(e.recipient)].join(" "),q));
   if(state.follow)state.last=data.cursor;
   const available=rows.filter(e=>e.id<=state.last).reverse();
@@ -249,11 +355,11 @@ function renderFeed(){
   $("follow").setAttribute("aria-pressed",String(state.follow));
   const feed=$("posts"); feed.replaceChildren(...available.slice(0,state.limit).map(postView));
   if(available.length>state.limit)feed.append(button("Earlier posts",()=>{state.limit+=40;renderFeed();},"chip"));
-  if(!available.length)feed.append(el("div","empty",q||filter?"No matching posts.":"No messages yet. Open Shared to check assignments."));
+  if(!available.length)feed.append(el("div","empty",q||filter||channel?"No matching posts.":"No messages yet. Open Shared to check assignments."));
 }
 $("follow").onclick=()=>{state.follow=!state.follow;renderFeed();};
 $("newPosts").onclick=()=>{state.last=data.cursor;renderFeed();};
-$("q").oninput=$("who").onchange=()=>{state.limit=40;renderFeed();};
+$("q").oninput=$("who").onchange=$("channel").onchange=()=>{state.limit=40;renderFeed();};
 const drafts=new Map(), sending=new Set(), notices=new Map(), retries=new Map(), expandedPanels=new Map();
 let stopTarget=null;
 function requestHeading(m){
@@ -421,11 +527,21 @@ function rosterCard(m) {
   if(m.id===0)top.append(el("span","pin","Coordinator"));
   const pending=m.requests.filter(x=>x.status==="pending"||x.status==="forwarded").length;
   if(pending)top.append(el("span","pin warn",pending+" pending"));
-  const specs=m.specs;
+  const specs=m.specs,meta=m.meta;
   const line=el("span","memberSpecs");
   line.append(el("span","modelName",specs.modelText),el("span","effortName",specs.effortText));
   line.title=specs.raw?specs.raw+" · "+specs.origin:specs.modelText;
   bio.append(top,line);
+  if(meta){
+    const info=el("span","memberMeta");
+    if(meta.role)info.append(el("span","",meta.role));
+    if(meta.channel)info.append(el("span","pin","#"+meta.channel));
+    if(meta.phase&&meta.phase!==m.state&&m.status!=="hold"&&m.state!=="closed"){
+      const warning=["blocked","quota","paused"].includes(meta.phase);
+      info.append(el("span",warning?"warn":"",meta.phase));
+    }
+    bio.append(info);
+  }
   if(!expanded)bio.append(el("span","caption truncate",m.brief));
   const status=el("span","status status-"+m.status);
   status.append(el("span","dot"),m.label);
@@ -439,14 +555,18 @@ function rosterCard(m) {
       tags.append(el("span","tiny","Requested effort · "+m.requested_effort));
     if(!m.id&&data.lead==="persistent"&&specs.effort!=="persistent")tags.append(el("span","tiny","Persistent requested"));
     if(m.id>0)tags.append(el("span","tiny","Room "+(roomOf(m)+1)));
+    if(meta?.parent)tags.append(el("span","tiny","Reports to "+display(meta.parent)));
+    if(meta?.workspace)tags.append(el("span","tiny",meta.workspace==="isolated"?"Isolated workspace":"Workspace assigned"));
     if(m.mode_at_reservation)tags.append(el("span","tiny",m.mode_at_reservation));
     det.append(tags,el("p","",m.brief));
+    if(meta?.note)det.append(el("p","",meta.note));
+    if(meta?.updated>0)det.append(el("span","caption","Updated "+new Date(meta.updated*1000).toLocaleString()));
     if(m.scope)det.append(el("p","latest","Scope · "+m.scope));
     if(m.id)det.append(el("p","latest",m.writes?.length?"Allowed edits · "+m.writes.join(", "):"Read-only assignment"));
     if(m.reason)det.append(el("p","latest","Closed · "+m.reason));
     det.append(controlBox(m),evidence(m));
     const actions=el("div","tagrow");
-    actions.append(button("Show posts",()=>{$("who").value=m.name;$("q").value="";state.last=data.cursor;tab("board");},"chip"));
+    actions.append(button("Show posts",()=>openPosts(m.name,""),"chip"));
     if(m.id>0)actions.append(button("Find desk",()=>{pageAt(roomOf(m),m);$("sky").parentElement.scrollIntoView({block:"nearest"});},"chip"));
     det.append(actions);n.append(det);
   }
@@ -458,7 +578,8 @@ function renderRoster(){
   const caret=field?[field.selectionStart,field.selectionEnd,field.scrollTop]:null;
   if(stopTarget!==state.selected)stopTarget=null;
   const matches=people.filter(m=>has([display(m.name),m.brief,m.scope,m.label,m.specs.raw,
-    m.specs.summary,m.specs.effort,m.requested_effort].join(" "),q));
+    m.specs.summary,m.specs.effort,m.requested_effort,m.meta?.role,m.meta?.parent,
+    m.meta?.channel?"#"+m.meta.channel:"",m.meta?.phase,m.meta?.note].join(" "),q));
   $("memberCount").textContent=matches.length+" of "+people.length;
   group.replaceChildren();let last=-1;
   for(const m of matches){
@@ -595,10 +716,15 @@ function update(next,reset=false){
       return {...t,id:i+1,status,label,active:status==="active"};
     })];
   lookup=new Map(people.map(p=>[p.name,p]));
-  for(const m of people){m.specs=memberSpecs(m);m.requests=[];}
+  const members=data.overview?.members||{};
+  for(const m of people){
+    m.specs=memberSpecs(m);m.requests=[];
+    if(Object.hasOwn(members,m.name))m.meta=members[m.name];
+  }
   for(const record of data.controls||[])who(record.member)?.requests.push(record);
   for(const m of people){
-    m.flow=m.requests.findLast(x=>["pause","resume","stop"].includes(x.action));
+    const flow=m.requests.findLast(x=>["pause","resume","stop"].includes(x.action));
+    m.flow=flow&&["pending","acknowledged"].includes(flow.status)?flow:null;
     if(m.state==="closed")continue;
     if(m.flow?.action==="stop")m.label=m.flow.status==="acknowledged"?"Stopping":"Stop requested";
     else if(m.flow?.action==="pause")m.label=m.flow.status==="acknowledged"?"Paused":"Pause requested";
@@ -609,6 +735,11 @@ function update(next,reset=false){
   const chooseFilter=$("who").value;
   $("who").replaceChildren(new Option("All members",""),...people.map(p=>new Option(display(p.name),p.name)));
   if(who(chooseFilter)&&!reset)$("who").value=chooseFilter;
+  updateChannels();
+  const signal=$("alertSignal"),alerts=data.overview?.alerts?.length||0;
+  signal.hidden=!alerts;
+  signal.textContent=alerts?alerts+" active alert"+(alerts===1?"":"s"):"";
+  signal.parentElement.title=signal.textContent;
   if(onLast||reset)state.step=data.events.length;
   if(reset)state.last=data.cursor;
   state.page=Math.min(state.page,roomCount()-1);
@@ -649,7 +780,9 @@ function setSource(v){
   for(const id of ["q","memberQ","sharedQ"])$(id).value="";
   $("kind").value="sources";$("who").replaceChildren();$("viewport").scrollTop=0;
   data=null;visible=[];people=[];lookup.clear();
-  for(const id of ["posts","roster","commons","seats","replay","nodes"])$(id).replaceChildren();
+  for(const id of ["overview","channel","posts","roster","commons","seats","replay","nodes"])$(id).replaceChildren();
+  $("channel").hidden=$("alertSignal").hidden=true;
+  $("alertSignal").textContent=$("alertSignal").parentElement.title="";
   $("room").getContext("2d").clearRect(0,0,$("room").width,$("room").height);
   $("mode").textContent="";$("connection").textContent="Connecting";$("note").hidden=true;
   $("occupancy").textContent="";$("goal").textContent="";$("count").textContent="";

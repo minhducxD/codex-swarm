@@ -85,8 +85,7 @@ def snapshot(path):
             public = {key: item[key] for key in TASK_FIELDS}
             public["bound"] = item["thread"] is not None
             tasks.append(public)
-        events = [dict(row) for row in db.execute(
-            "SELECT id,kind,sender,recipient,text FROM events ORDER BY id")]
+        events = board.coord.events(db, "all", 0)
         sources = []
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sources'").fetchone():
             sources = [dict(row) for row in db.execute(
@@ -94,6 +93,7 @@ def snapshot(path):
         metadata = board.profiles(db)
         requests = controls.history(db)
         return {"goal": config["goal"], "mode": settings["mode"], "lead": settings["lead"],
+                "overview": board.coord.overview(db),
                 **({"profiles": metadata} if metadata else {}),
                 **({"controls": requests} if requests else {}),
                 "slots": settings["slots"], "occupied": board.occupied_count(db),

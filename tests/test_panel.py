@@ -103,7 +103,11 @@ class PanelTest(unittest.TestCase):
 
     def test_live_snapshot(self):
         self.start()
-        self.assertEqual(self.state(), {
+        first = self.state()
+        overview = first.pop("overview")
+        self.assertEqual(overview["members"], {})
+        self.assertFalse(overview["finished"])
+        self.assertEqual(first, {
             "goal": "Rà soát", "mode": "ultra", "lead": "persistent", "slots": None,
             "occupied": 0, "tasks": [], "events": [], "sources": [], "cursor": 0,
         })
@@ -113,7 +117,11 @@ class PanelTest(unittest.TestCase):
         self.command("bind", "edit", "private-thread-id")
         self.command("report", "edit", "Xong")
         self.command("post", "lead", "all", "Review")
-        self.assertEqual(self.state(), {
+        second = self.state()
+        overview = second.pop("overview")
+        self.assertEqual(overview["members"]["edit"]["phase"], "reported")
+        self.assertNotIn("private-thread-id", json.dumps(overview))
+        self.assertEqual(second, {
             "goal": "Rà soát", "mode": "ultra", "lead": "persistent", "slots": None,
             "occupied": 1, "cursor": 2, "sources": [],
             "tasks": [{"name": "edit", "brief": "Check draft", "writes": ["docs/draft"],
@@ -183,7 +191,7 @@ class PanelTest(unittest.TestCase):
         copied = self.root / "Fresh path" / "swarm"
         scripts = copied / "scripts"
         scripts.mkdir(parents=True)
-        for script in ("board.py", "work_claims.py", "panel.py", "controls.py"):
+        for script in ("board.py", "work_claims.py", "panel.py", "controls.py", "coordination.py", "workspace.py"):
             shutil.copy2(BOARD.parent / script, scripts / script)
         new = self.cli(scripts / "board.py", "start", "--goal", "Recoverable")
         self.assertIsNone(new["panel"])

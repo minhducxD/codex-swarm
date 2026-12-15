@@ -32,6 +32,121 @@ async function checkOffline(browser,script){
   console.log("PASS · offline demo with 5 and 23 simulated workers");
 }
 
+async function checkOverview(browser,url){
+  const page=await browser.newPage({viewport:{width:390,height:820}});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  page.setDefaultTimeout(7500);
+  const channels=[{name:"main",topic:"All hands",members:["lead","reader"]},
+    {name:"checks",topic:"Examples <b>only</b>",members:["reader","helper"]}];
+  const overview={
+    counts:{queued:0,reserved:1,reported:1,closed:0},channels,finished:false,
+    members:{
+      reader:{role:"captain",parent:"lead",channel:"checks",phase:"blocked",
+        note:"Need <i>originals</i>",updated:1700000000,workspace:"hidden-folder/example"},
+      helper:{role:"verifier",parent:"reader",channel:"checks",phase:"reported",note:"",updated:1700000001,workspace:"isolated"}
+    },
+    alerts:[{kind:"blocked",member:"reader",detail:"Missing <b>source</b>",action:"Ask for page 2"}],
+    reviews:[{author:"reader",verifier:"helper",status:"pending",evidence:""},
+      {author:"helper",verifier:"lead",status:"fix",evidence:"Check <i>dates</i>"}]
+  };
+  const snapshot={
+    goal:"Verify the examples",mode:"balanced",occupied:2,slots:4,cursor:4,sources:[],overview,
+    tasks:[{name:"reader",state:"reserved",bound:true,brief:"Compare samples"},
+      {name:"helper",state:"reported",bound:true,brief:"Review examples"}],
+    events:[
+      {id:1,sender:"lead",recipient:"all",text:"Main announcement"},
+      {id:2,sender:"reader",recipient:"helper",text:"Direct question"},
+      {id:3,sender:"reader",recipient:"all",channel:"checks",text:"Check sample"},
+      {id:4,sender:"helper",recipient:"all",channel:"checks",text:"Check dates"}
+    ]
+  };
+  const tab=name=>page.locator('[data-tab="'+name+'"]').click();
+  const picker=page.getByRole("combobox",{name:"Filter posts by channel"});
+  const posts=()=>page.locator("#posts .post-body").allTextContents();
+  const panel=page.locator("#overview");
+  const signal=page.locator("#alertSignal");
+  try{
+    await page.route("**/state",route=>route.fulfill({json:snapshot}));
+    await page.goto(url);
+    await signal.waitFor();
+    assert.equal(await signal.textContent(),"1 active alert");
+    assert.equal(await page.locator("#board").isVisible(),true);
+    await picker.selectOption("main");
+    assert.deepEqual(await posts(),["Main announcement"]);
+    await page.locator("#who").selectOption("reader");
+    await page.locator("#q").fill("dates");
+    await tab("overview");
+    assert.deepEqual(await panel.locator(".stat strong").allTextContents(),["0","1","1","0"]);
+    assert.match(await panel.innerText(),/Ask for page 2/);
+    assert.match(await panel.textContent(),/Examples <b>only<\/b>/);
+    assert.match(await panel.innerText(),/2 posts/);
+    assert.deepEqual(await panel.locator(".verdict").allTextContents(),["pending","fix"]);
+    assert.match(await panel.textContent(),/Check <i>dates<\/i>/);
+    assert.equal(await panel.locator("b,i,a").count(),0);
+    await panel.getByRole("button",{name:"#checks"}).click();
+    assert.deepEqual(await posts(),["Check dates","Check sample"]);
+    assert.deepEqual(await page.locator("#posts .tiny").allTextContents(),["#checks","#checks"]);
+    await page.locator("#who").selectOption("reader");
+    assert.deepEqual(await posts(),["Check sample"]);
+    await page.locator("#q").fill("unknown");
+    assert.deepEqual(await posts(),[]);
+    await page.locator("#q").fill("");
+    await page.locator("#follow").click();
+    snapshot.cursor=6;
+    snapshot.events.push({id:5,sender:"reader",recipient:"all",text:"Elsewhere"},
+      {id:6,sender:"reader",recipient:"all",channel:"checks",text:"Sample confirmed"});
+    await page.getByText("Show 1 new post",{exact:true}).waitFor();
+    assert.equal(await picker.inputValue(),"checks");
+    await page.locator("#newPosts").click();
+    assert.deepEqual(await posts(),["Sample confirmed","Check sample"]);
+    await tab("overview");
+    await panel.locator(".alertItem .handle").click();
+    const card=page.locator(".member:has([aria-expanded=true])");
+    for(const label of ["captain","#checks","blocked","Reports to Lead","Need <i>originals</i>","Updated ","Workspace assigned"])
+      assert.ok((await card.textContent()).includes(label),label);
+    assert.equal(await card.locator("i,a").count(),0);
+    assert.ok(!(await card.textContent()).includes("hidden-folder"));
+    await card.getByText("Show posts").click();
+    assert.equal(await picker.inputValue(),"");
+    assert.ok((await posts()).includes("Direct question"));
+    await tab("members");
+    await page.locator("#memberQ").fill("verifier");
+    assert.equal(await page.locator("#memberCount").innerText(),"1 of 3");
+    await page.locator("#roster .personrow").click();
+    assert.match(await card.innerText(),/Isolated workspace/);
+    await tab("overview");
+    overview.alerts=[];
+    overview.reviews=[{author:"reader",verifier:"helper",status:"pass",evidence:"Verified both examples"}];
+    overview.finished=true;
+    overview.counts={queued:0,reserved:0,reported:0,closed:2};
+    for(const task of snapshot.tasks)task.state="closed";
+    snapshot.occupied=0;
+    await panel.getByText("Finished").waitFor();
+    assert.equal(await signal.isVisible(),false);
+    assert.equal(await panel.locator(".verdict").textContent(),"pass");
+    assert.equal(await panel.locator(".closed strong").textContent(),"2");
+    for(const width of [320,375,430,540,980,1140,1380]){
+      await page.setViewportSize({width,height:880});
+      for(const view of ["overview","board","members"]){
+        await tab(view);
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),
+          view+" overflow at "+width);
+      }
+    }
+    await page.locator("#source").selectOption("small");
+    assert.equal(await page.locator("#channel").isVisible(),false);
+    await tab("overview");
+    assert.deepEqual(await panel.locator(".stat strong").allTextContents(),["0","4","1","0"]);
+    assert.equal(await panel.locator(".verdict").count(),0);
+    assert.equal(await panel.locator(".channelJump").count(),0);
+    assert.deepEqual(errors,[]);
+  }finally{
+    await page.close();
+  }
+  console.log("PASS · live overview, alert signal, reviews, channels, follow, roster, safe text, seven widths");
+}
+
 async function run(){
   const script=process.env.SWARM_TEST_SCRIPT||path.join(__dirname,"..","swarm","scripts","board.py");
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),"swarm-member-test-"));
@@ -49,9 +164,11 @@ async function run(){
     cmd("bind","reader","test-reader","--model","gpt-5.4-mini","--effort","medium");
     cmd("source","reader","Draft, page 3");
     cmd("source","reader","Draft, page 3","--finding","Only one sample");
-    cmd("queue","helper","Inspect section 2");
+    cmd("queue","helper","Inspect section 2","--role","verifier");
+    cmd("review","helper","reader","assign","independent check");
     browser=await chromium.launch({channel:process.env.SWARM_TEST_CHANNEL||undefined,headless:true});
     await checkOffline(browser,script);
+    await checkOverview(browser,live.panel.url);
     const page=await browser.newPage({viewport:{width:412,height:820}});
     page.setDefaultTimeout(7500);
     const errors=[];
@@ -133,6 +250,18 @@ async function run(){
     await page.locator("#source").selectOption("real");
     await expectText("Board connected");
     assert.deepEqual(cmd("status"),saved);
+    cmd("reserve","helper","--effort","high");
+    cmd("bind","helper","test-helper");
+    cmd("review","helper","reader","fix","missing evidence");
+    cmd("rework","reader","approved in this fixture","--resume-stopped");
+    cmd("reserve","reader","--effort","medium");
+    cmd("bind","reader","test-replacement");
+    await page.reload();
+    await select("reader");
+    await button("Pause").click();
+    await expectText("Pause · Pending");
+    assert.equal(inbox()[0].action,"pause");
+    console.log("PASS · replacement worker accepts fresh controls after an authorized restart");
     assert.deepEqual(errors,[]);
     console.log("PASS · profile search, unknown and mismatched settings, scope, sources, draft, safe text, message, ack, pause/resume, stop confirmation, follow-up, demo isolation in room 3, five widths");
   }finally{

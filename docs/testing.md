@@ -10,7 +10,7 @@ Only [swarm/](../swarm/) belongs in your skills directory. Run the automated che
 
 ## Python suite
 
-No third-party packages are required. The suite uses temporary directories and local loopback listeners. It checks project isolation, ownership conflicts, concurrency, modes, shared sources, profile labels, requests, viewer startup and recovery, access checks and panel assets.
+The Python suite uses the standard library. Install Git for the disposable workspace tests. The suite uses temporary directories and local loopback listeners. It checks project isolation, ownership conflicts, concurrency, modes, shared sources, profile labels, requests, viewer startup and recovery, access checks and panel assets.
 
 **Windows PowerShell**
 
@@ -39,6 +39,12 @@ node tests/test_interface.cjs
 If you already have Google Chrome, set `SWARM_TEST_CHANNEL` to `chrome` to use it and skip the Chromium download. The test uses `python` on Windows and `python3` elsewhere. Set `SWARM_TEST_PYTHON` to an interpreter executable if needed.
 
 The check opens both offline simulations and a disposable loopback board. It exercises profile search, draft retention, messages, acknowledgments, pause, resume, stop confirmation, follow-ups and five viewport widths. Model names and thread IDs are fixtures. Passing these checks establishes local behavior only. Native agent dispatch, account limits, billing and skill discovery require separate checks.
+
+The Overview checks also cover seven widths, channel filters, live signals, role and review details. For focused tests run `python -B -m unittest discover -s tests -p "test_coordination.py" -v`. The same command works with `test_workspace.py` or `test_similarity.py`. Set `SWARM_TEST_SCRIPT` to the absolute installed `board.py` path to exercise an installation.
+
+## Optional live self-audit
+
+Use an authorized host with real worker capacity. Request Quality mode, two independent checks and a separate verifier. Inspect the board for native bindings, a topic post, report evidence and a verification decision on each check. If a problem is found, correct it and ask for a fresh check before closing. End the actual workers, record their closures and confirm that `watch` shows a finished summary without unresolved work. This uses the host's plan and is separate from the automated suite.
 
 ## Optional Claude Code Desktop check
 

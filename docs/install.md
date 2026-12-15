@@ -3,7 +3,7 @@
 Use this guide when the user asks for installation. If they attached only `SKILL.md`, get the matching scripts and panel from [the repository](https://github.com/minhducxD/codex-swarm) or ask for the full ZIP if GitHub is unavailable.
 
 1. Identify the app running this chat. Work locally for the current user. If the chat has no filesystem access, give the user the matching copy path below.
-2. Read the files before installing. Check for Python 3.10+ with `sqlite3`. Use `python3`, `python` or `py -3` as available. Live runs require shell access and native subagents.
+2. Read the files before installing. Check for Python 3.10+ with `sqlite3`. Use `python3`, `python` or `py -3` as available. Live runs require shell access and native subagents. Isolated author copies additionally require Git and a trusted local repository with a commit. The standard workflow needs no Git clone, database server or model API key for the board.
 3. Copy **only** the repository’s complete `swarm/` folder into the matching location. Create missing directories. Finish active runs before updating. Back up an existing Swarm install outside skill discovery paths and preserve unrelated files. Keep a single installation per app.
 
 | App | Installed file | User settings |
@@ -24,7 +24,7 @@ Both settings require positive integers. The ceiling allows more parallel work w
 
 ## Verify and remove
 
-Check that `SKILL.md`, `scripts/board.py` and `panel/index.html` are together under `swarm/`. Run `python -B "<installed swarm>/scripts/board.py" --help`. Validate any edited config and check the effective setting when available. Report the install location, changed keys and backup location. In a new session check for `$swarm` or `/swarm`. Restart the app if necessary.
+Compare the installed files with the complete source `swarm/` tree. Include `references/`, `scripts/coordination.py`, `scripts/workspace.py`, all other scripts, the pixel panel and assets. A single Markdown file is insufficient. Run `python -B "<installed swarm>/scripts/board.py" --help`. Validate any edited config and check the effective setting when available. Report the install location, changed keys and backup location. In a new session check for `$swarm` or `/swarm`. Restart the app if necessary.
 
 In **Claude Code Desktop**, use a local Code session. Swarm opens the running board through the built-in [Browser pane](https://code.claude.com/docs/en/desktop#browse-external-sites) when the app supports it. Check **Settings → Code → Browser tools** if you only get a link. No Chrome extension or project launch configuration is required. Leave the user's browser preferences intact during installation.
 

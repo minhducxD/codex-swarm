@@ -70,10 +70,10 @@ def submit(db, payload, send):
     latest = db.execute("SELECT coalesce(max(id),0) FROM panel_requests WHERE member=?", (member,)).fetchone()[0]
     if latest != payload["version"]:
         raise ValueError("stale request")
-    flow = db.execute("""SELECT action FROM panel_requests WHERE member=?
+    flow = db.execute("""SELECT action,status FROM panel_requests WHERE member=?
                          AND action IN ('pause','resume','stop') ORDER BY id DESC LIMIT 1""",
                       (member,)).fetchone()
-    previous = flow[0] if flow else None
+    previous = flow[0] if flow and flow[1] in ("pending", "acknowledged") else None
     if not closed and (previous == "stop" or (action == "resume" and previous != "pause") or
                        (action == "pause" and previous == "pause")):
         raise ValueError("invalid transition")
