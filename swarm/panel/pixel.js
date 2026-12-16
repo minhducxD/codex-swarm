@@ -253,6 +253,52 @@ function openPosts(member,channel){
   state.last=data.cursor;state.limit=40;tab("board");
   $("tabs").scrollIntoView({block:"nearest"});
 }
+function handoffRow(item){
+  const row=el("article","sharedItem handoff"),line=el("div","tagrow");
+  const route=el("div","handoffRoute"),author=display(item.author),recipient=display(item.recipient);
+  row.setAttribute("aria-label",author+" to "+recipient);
+  route.append(nameButton(item.author),icon("arrow"),nameButton(item.recipient));
+  const report=typeof item.event==="number"?"report #"+item.event:"the report";
+  let label="Waiting",tone="warn",detail=author+" owes a report.";
+  if(item.status==="ready"){
+    label="Ready";tone="reported";
+    detail=recipient+" needs to use "+report+" and acknowledge it.";
+  }else if(item.status==="accepted"){
+    label="Accepted";tone="ok";
+    detail=recipient+" accepted "+report+(item.evidence?" · "+item.evidence:".");
+  }
+  line.append(route,el("span","right handoffStatus "+tone,label));
+  row.append(line,el("p","",item.need),el("div","caption",detail));
+  return row;
+}
+function renderHandoffs(box,items){
+  // Keep outstanding work ahead of receipts without reordering the snapshot.
+  const pending=[],accepted=[];
+  for(const item of items)(item.status==="accepted"?accepted:pending).push(item);
+  const ordered=pending.concat(accepted),size=5,pages=Math.ceil(items.length/size);
+  const head=el("div","tagrow handoffTitle"),list=el("div");
+  head.append(el("h3","sharedTitle","Handoffs"),el("span","caption",pending.length+" of "+items.length+" pending"));
+  const previous=button("",()=>show(state.handoffPage-1),"icon");
+  const next=button("",()=>show(state.handoffPage+1),"icon");
+  const position=el("span","caption");
+  if(pages>1){
+    previous.append(icon("left"));previous.setAttribute("aria-label","Previous handoffs");
+    next.append(icon("right"));next.setAttribute("aria-label","Next handoffs");
+    position.setAttribute("aria-live","polite");
+    const pager=el("div","handoffPager");
+    pager.append(previous,position,next);head.append(pager);
+  }
+  function show(page){
+    state.handoffPage=Math.min(page,pages-1);
+    const start=state.handoffPage*size;
+    position.textContent=(state.handoffPage+1)+" / "+pages;
+    previous.disabled=state.handoffPage===0;
+    next.disabled=state.handoffPage===pages-1;
+    list.replaceChildren(...ordered.slice(start,start+size).map(handoffRow));
+  }
+  show(state.handoffPage);
+  box.append(head,list);
+}
 function renderOverview(){
   const box=$("overview"), overview=data.overview;
   const stages=["queued","reserved","reported","closed"];
@@ -302,6 +348,7 @@ function renderOverview(){
       }
       box.append(row);
     }
+    if(overview.handoffs?.length)renderHandoffs(box,overview.handoffs);
     heading("Reviews",reviews.length);
     if(!reviews.length)box.append(el("p","caption","No reviews requested."));
     for(const review of reviews){
@@ -740,6 +787,7 @@ function indicate(ok=true) {
 function update(next,reset=false){
   const onLast=!state.playing&&(!data||state.step===data.events.length);
   data=next;
+  if(reset||!data.overview?.handoffs?.length)state.handoffPage=0;
   $("capacity").disabled=$("roomIndex").disabled=false;
   $("tabs").querySelectorAll("button").forEach(b=>b.disabled=false);
   const leadActive=data.tasks.some(t=>t.state!=="closed");

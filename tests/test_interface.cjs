@@ -36,6 +36,7 @@ async function checkOverview(browser,url){
   const page=await browser.newPage({viewport:{width:390,height:820}});
   const errors=[];
   page.on("pageerror",e=>errors.push(e.message));
+  page.on("request",r=>{if(r.method()!=="GET")errors.push("Unexpected "+r.method()+" in Overview");});
   page.setDefaultTimeout(7500);
   const channels=[{name:"main",topic:"All hands",members:["lead","reader"]},
     {name:"checks",topic:"Examples <b>only</b>",members:["reader","helper"]}];
@@ -65,6 +66,8 @@ async function checkOverview(browser,url){
   const picker=page.getByRole("combobox",{name:"Filter posts by channel"});
   const posts=()=>page.locator("#posts .post-body").allTextContents();
   const panel=page.locator("#overview");
+  const handoffs=panel.locator(".handoff");
+  const handoffTitle=panel.getByRole("heading",{name:"Handoffs"});
   const signal=page.locator("#alertSignal");
   try{
     await page.route("**/state",route=>route.fulfill({json:snapshot}));
@@ -77,6 +80,7 @@ async function checkOverview(browser,url){
     await page.locator("#who").selectOption("reader");
     await page.locator("#q").fill("dates");
     await tab("overview");
+    assert.equal(await handoffTitle.count(),0);
     assert.deepEqual(await panel.locator(".stat strong").allTextContents(),["0","1","1","0"]);
     assert.match(await panel.innerText(),/Ask for page 2/);
     assert.match(await panel.textContent(),/Examples <b>only<\/b>/);
@@ -118,14 +122,67 @@ async function checkOverview(browser,url){
     await tab("overview");
     overview.alerts=[];
     overview.reviews=[{author:"reader",verifier:"helper",status:"pass",evidence:"Verified both examples"}];
-    overview.finished=true;
-    overview.counts={queued:0,reserved:0,reported:0,closed:2};
-    for(const task of snapshot.tasks)task.state="closed";
-    snapshot.occupied=0;
+    function finish(){
+      overview.finished=true;
+      overview.counts={queued:0,reserved:0,reported:0,closed:snapshot.tasks.length};
+      for(const task of snapshot.tasks)task.state="closed";
+      snapshot.occupied=0;
+    }
+    finish();
     await panel.getByText("Finished").waitFor();
     assert.equal(await signal.isVisible(),false);
     assert.equal(await panel.locator(".verdict").textContent(),"pass");
     assert.equal(await panel.locator(".closed strong").textContent(),"2");
+
+    // A new assignment needs several reports, including ones from closed desks.
+    const history=Array.from({length:9},(_,i)=>({author:"source"+i,recipient:"editor",
+      need:"Source "+i,status:"accepted",event:i+10,evidence:"Cited example "+i}));
+    const waiting={author:"dates",recipient:"editor",need:"Check <b>dates</b> "+"x".repeat(160),
+      status:"waiting",event:null,evidence:null};
+    const ready={author:"reader",recipient:"editor",need:"Original samples",status:"ready",event:20,evidence:null};
+    snapshot.tasks.push(...history.map(h=>({name:h.author,state:"closed",brief:h.need})),
+      {name:"dates",state:"reserved",bound:true,brief:"Verify dates"},
+      {name:"editor",state:"reserved",bound:true,brief:"Combine reports"});
+    snapshot.occupied=2;
+    overview.finished=false;
+    overview.counts={queued:0,reserved:2,reported:0,closed:11};
+    overview.handoffs=[history[0],waiting,ready,...history.slice(1)];
+    await handoffTitle.waitFor();
+    assert.equal(await panel.getByText("2 of 11 pending").isVisible(),true);
+    assert.equal(await handoffs.count(),5);
+    assert.deepEqual(await handoffs.locator(".handoffStatus").allTextContents(),
+      ["Waiting","Ready","Accepted","Accepted","Accepted"]);
+    assert.deepEqual(await handoffs.first().locator(".handle").allTextContents(),["dates","editor"]);
+    assert.equal(await handoffs.first().locator("p").textContent(),waiting.need);
+    assert.equal(await handoffs.first().locator(".caption").textContent(),"dates owes a report.");
+    assert.match(await handoffs.nth(1).innerText(),/editor needs to use report #20 and acknowledge it/);
+    assert.equal(await handoffs.locator("b").count(),0);
+    const next=panel.getByRole("button",{name:"Next handoffs"});
+    const previous=panel.getByRole("button",{name:"Previous handoffs"});
+    assert.ok(await previous.isDisabled());
+    await next.click();
+    await next.click();
+    assert.ok(await next.isDisabled());
+    assert.equal(await handoffs.count(),1);
+    assert.match(await handoffs.innerText(),/Cited example 8/);
+    await previous.click();
+    await previous.click();
+    for(const name of ["editor","reader"]){
+      await handoffs.nth(1).getByRole("button",{name,exact:true}).click();
+      assert.equal(await card.locator(".memberName").textContent(),name);
+      assert.equal(await card.getByText("Find desk",{exact:true}).count(),name==="reader"?0:1);
+      assert.equal(await page.locator('#seats [data-index="1"]').count(),0);
+      await tab("overview");
+    }
+    Object.assign(waiting,{status:"accepted",event:21,evidence:"Corrected both dates"});
+    Object.assign(ready,{status:"accepted",evidence:"Used <i>both</i> in "+"y".repeat(180)});
+    finish();
+    await panel.getByText("0 of 11 pending").waitFor();
+    const receipt=panel.getByRole("article",{name:"reader to editor"});
+    assert.equal(await receipt.locator(".handoffStatus").textContent(),"Accepted");
+    assert.equal(await receipt.locator(".caption").textContent(),"editor accepted report #20 · "+ready.evidence);
+    assert.equal(await handoffs.locator("i").count(),0);
+    assert.equal(await page.locator("#seats .desk").count(),1);
     for(const width of [320,375,430,540,980,1140,1380]){
       await page.setViewportSize({width,height:880});
       for(const view of ["overview","board","members"]){
@@ -138,13 +195,14 @@ async function checkOverview(browser,url){
     assert.equal(await page.locator("#channel").isVisible(),false);
     await tab("overview");
     assert.deepEqual(await panel.locator(".stat strong").allTextContents(),["0","4","1","0"]);
+    assert.equal(await handoffTitle.count(),0);
     assert.equal(await panel.locator(".verdict").count(),0);
     assert.equal(await panel.locator(".channelJump").count(),0);
     assert.deepEqual(errors,[]);
   }finally{
     await page.close();
   }
-  console.log("PASS · live overview, alert signal, reviews, channels, follow, roster, safe text, seven widths");
+  console.log("PASS · live overview, paged handoffs, receipts, closed history, alert signal, reviews, channels, follow, roster, safe text, seven widths");
 }
 
 async function checkRoomClosure(browser,url){

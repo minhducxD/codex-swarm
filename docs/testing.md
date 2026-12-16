@@ -48,6 +48,12 @@ Run `python -B -m unittest discover -s tests -p "test_dispatch.py" -v` to check 
 
 For a live peer check with explicit authorization, have a source worker report and leave its thread open. Have a writer use `ask` and `wake`. Confirm the actual answer event, whether sibling delivery was available, whether the lead handled fallback and that the submitted work stayed unchanged. Close both threads after verification.
 
+## Test a handoff
+
+Run `python -B -m unittest discover -s tests -p "test_handoffs.py"` and repeat with `test_notifications.py`. The tests cover revisions, direct checks, recipients, capacity, interrupted work and one-use notification instructions. The Chrome fixture exercises Overview with and without handoffs, safe text, history links and pagination.
+
+For a live test use the [numbered example](../swarm/references/teamwork.md#example-with-a-required-input) on a disposable board. Verify that an actual author fixes a failed check, a verifier accepts the new revision and a consumer inspects it. Record whether delivery used a peer tool, inbox or lead-assisted wake.
+
 ## Optional live self-audit
 
 Use an authorized host with real worker capacity. Request Quality mode, two independent checks and a separate verifier. Inspect the board for native bindings, a topic post, report evidence and a verification decision on each check. If a problem is found, correct it and ask for a fresh check before closing. End the actual workers, record their closures and confirm that `watch` shows a finished summary without unresolved work. This uses the host's plan and is separate from the automated suite.

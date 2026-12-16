@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path, PureWindowsPath
 
 import controls
+import handoffs
 import research
 import peer_questions
 import coordination as coord
@@ -34,7 +35,8 @@ CREATE TABLE events(
 ACTIVE = ("reserved", "reported")
 MODES = {
     "ultra": (
-        "Maximize quality and speed together. For broad research use research --plan with "
+        "Maximize quality and speed together across independent outcomes. Assign area captains, "
+        "an integration owner and independent checks where needed. For broad research use research --plan with "
         "multiple disjoint evidence slices per major topic. Check overlap, then use research "
         "--take auto or the number of free slots. Launch all distinct ready workers before "
         "waiting, refill after each closure and verify the strongest claims independently. "
@@ -78,7 +80,9 @@ def routing(mode, lead, slot_request):
     slots = None if automatic else slot_request
     require(automatic or (type(slots) is int and 0 < slots < 2**63),
             "invalid board capacity")
-    return {"mode": mode, "lead": lead, "guidance": MODES[mode],
+    return {"mode": mode, "lead": lead, "guidance": MODES[mode] +
+            " Stay available to coordinate. Delegate production, verification and corrections. "
+            "Use link for required inputs and brief before dispatch. Keep useful authors open for rechecks.",
             "slots": slots, "slot_policy": "auto" if automatic else "explicit"}
 
 
@@ -172,6 +176,9 @@ def arguments():
                       metavar=("NAME", "EFFORT", "SCOPE", "BRIEF"))
     for command, fields in {
         "ask": "name peer text", "wake": "name number", "answer": "name number text", "escalate": "name number",
+        "link": "author recipient text", "unlink": "author recipient text",
+        "accept": "recipient author number text", "brief": "name", "repair": "name number",
+        "event": "number", "notify": "name number",
         "status": "", "shared": "", "queue": "name text", "reserve": "name",
         "bind": "name thread", "profile": "name", "unreserve": "name", "report": "name text",
         "revise": "name text", "close": "name thread text",
@@ -336,6 +343,22 @@ def reserve_readers(db, members, board):
 
 def dispatch(db, args, project, board):
     cmd = args.cmd
+    if cmd == "event":
+        event = db.execute("SELECT * FROM events WHERE id=?", (args.number,)).fetchone()
+        require(event, "unknown event")
+        return dict(event)
+    if cmd == "notify":
+        return handoffs.notify(db, args.name, args.number)
+    if cmd == "brief":
+        return handoffs.brief(db, args.name, coord.metadata(db, args.name))
+    if cmd in ("link", "unlink", "accept"):
+        return handoffs.change(db, args, send)
+    if cmd == "repair":
+        # An author can resume only the exact open revision requested by its verifier.
+        require(any(c["author"] == args.name and c.get("fix_event") == args.number
+                    for c in handoffs.review_work(db, args.name)), "expected a current fix request")
+        cmd = "revise"
+        args.text = f"Author addressing review #{args.number}"
     if cmd in ("ask", "wake", "answer", "escalate"):
         return peer_questions.command(db, args, send)
     if cmd == "research":
@@ -414,6 +437,7 @@ def dispatch(db, args, project, board):
             inbox = controls.history(db, None if args.who == "all" else args.who, current=True)
             questions = peer_questions.pending(db, args.who) if not args.channel else []
             return {"events": events, "cursor": cursor,
+                    **(handoffs.inbox(db, args.who) if not args.channel else {}),
                     **({"questions": questions} if questions else {}),
                     **({"controls": inbox} if inbox else {})}
         if args.member:
@@ -487,11 +511,18 @@ def dispatch(db, args, project, board):
     elif cmd == "report":
         require(state == "reserved", "expected reserved task")
         require(coord.metadata(db, args.name).get("phase") != "quota", "resolve quota before reporting")
-        send(db, cmd, args.name, coord.metadata(db, args.name)["parent"], args.text)
+        handoffs.ensure_received(db, args.name)
+        number = send(db, cmd, args.name, coord.metadata(db, args.name)["parent"], args.text)["id"]
+        notices = []
+        for verifier, in db.execute("SELECT verifier FROM reviews WHERE author=? AND status='pending'", (args.name,)):
+            notice = send(db, "check", args.name, verifier, f"Verify report #{number}")
+            notices.extend(handoffs.offer(db, notice["id"], args.name, verifier, args.name, number))
+        notices.extend(handoffs.delivery(db, args.name, send, args.name))
         item["state"] = "reported"
     elif cmd == "revise":
         require(state == "reported" and thread is not None, "expected bound reported task")
-        send(db, cmd, "lead", args.name, args.text)
+        handoffs.invalidate(db, args.name, send)
+        send(db, cmd, args.name if args.cmd == "repair" else "lead", args.name, args.text)
         item["state"] = "reserved"
     elif cmd == "close":
         require(state in ACTIVE and thread == args.thread, "expected matching active thread")
@@ -507,6 +538,10 @@ def dispatch(db, args, project, board):
                lead_at_reservation=:lead_at_reservation,basis=:basis WHERE name=:name""", item)
     if cmd == "bind":
         research.record_bind(db)
+    if cmd == "report":
+        item["report_id"] = number
+        item["notify"] = notices
+        item["keep_open_for"] = handoffs.brief(db, args.name, coord.metadata(db, args.name))["keep_open_for"]
     return with_spawn_args(item) if cmd == "reserve" else item
 
 
@@ -540,7 +575,7 @@ def run(args):
                 db.execute(f"PRAGMA busy_timeout={ms}")
             with db:
                 # Serialize every check and mutation, including any associated message.
-                reading = args.cmd in ("status", "read", "shared", "watch", "context", "similar") or (args.cmd == "start" and not args.model)
+                reading = args.cmd in ("status", "read", "shared", "watch", "context", "similar", "brief", "event") or (args.cmd == "start" and not args.model)
                 reading = reading or (args.cmd == "research" and not any((args.plan, args.take, args.hold, args.resume)))
                 db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM board WHERE project=? AND path=?", origin).fetchone()

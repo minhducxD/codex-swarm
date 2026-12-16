@@ -81,7 +81,7 @@ h2{font-size:clamp(18px,3.8vw,22px);line-height:1.3;letter-spacing:-.4px;font-we
 #overview .sharedItem{padding:9px 0 12px}
 .summary{border:1px solid #443859;background:var(--raised);border-radius:8px;padding:12px 14px}
 .summary h3{margin:0;font:23px/1 var(--pixel);color:#e3d6ff}
-.finished,.verdict,.alertKind{font:600 12px var(--mono);text-transform:capitalize}
+.finished,.verdict,.alertKind,.handoffStatus{font:600 12px var(--mono);text-transform:capitalize}
 .finished{color:var(--mint);margin-left:auto}
 .progress{display:flex;height:6px;gap:2px;background:var(--line);margin:13px 0 9px}
 .progress span{background:currentColor}
@@ -98,6 +98,13 @@ h2{font-size:clamp(18px,3.8vw,22px);line-height:1.3;letter-spacing:-.4px;font-we
 .alertKind,.nextStep strong{color:var(--amber)}
 .alertItem .handle{font-size:13px}
 .nextStep{color:#e7d7cc}
+.handoffTitle{margin:20px 0 8px}
+#overview .handoffTitle .sharedTitle{margin:0}
+.handoffPager,.handoffRoute{display:flex;align-items:center;min-width:0}
+.handoffPager{margin-left:auto;font-family:var(--mono);gap:4px}
+.handoffRoute{gap:6px;color:var(--dim)}
+.handoffRoute .handle{min-height:24px}
+.handoff .caption{white-space:pre-wrap}
 .channelJump{color:var(--purple);font:600 14px var(--mono);text-align:left;min-height:28px}
 .channelJump:hover{text-decoration:underline}
 .memberMeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;font-size:12px;color:var(--muted);margin-bottom:2px}

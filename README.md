@@ -34,6 +34,8 @@ $swarm Review this project’s README. Check the setup steps and links. Report f
 
 **Quality** is the default. **Ultra** prioritizes parallel work, **Balanced** weighs time against quality, and **Economy** favors lower usage. Add “use at most three workers” to limit one run.
 
+[Teamwork](swarm/references/teamwork.md) applies in all four modes. The lead sets priorities and judges the result. Workers own the deliverables, ask each other for missing inputs and resolve failed checks with their verifier. For a combined product an integration owner brings the pieces together. Open **Overview → Handoffs** to see what is waiting, ready or accepted and how a result was used.
+
 For a large study, [Ultra](swarm/references/ultra.md) divides broad topics into separate source sets. It stages distinct assignments, grows the team as useful work starts and refills open slots. Overview separates open threads from reservations. A quota signal from a planned research worker pauses bulk dispatch until the lead checks capacity.
 
 Workers can [ask each other questions](swarm/references/coordination.md#peer-questions). They can notify an open peer through native messaging where available. Otherwise a waiting peer reads the question on the board or the lead follows up. Controls and closed threads are respected.

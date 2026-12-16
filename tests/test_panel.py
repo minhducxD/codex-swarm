@@ -191,7 +191,7 @@ class PanelTest(unittest.TestCase):
         copied = self.root / "Fresh path" / "swarm"
         scripts = copied / "scripts"
         scripts.mkdir(parents=True)
-        for script in ("board.py", "work_claims.py", "panel.py", "controls.py", "coordination.py", "workspace.py", "research.py", "peer_questions.py"):
+        for script in ("board.py", "work_claims.py", "panel.py", "controls.py", "coordination.py", "workspace.py", "research.py", "peer_questions.py", "handoffs.py"):
             shutil.copy2(BOARD.parent / script, scripts / script)
         new = self.cli(scripts / "board.py", "start", "--goal", "Recoverable")
         self.assertIsNone(new["panel"])

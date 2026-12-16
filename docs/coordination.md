@@ -20,6 +20,12 @@ Both apps use the same Python and SQLite board. Your selected model leads the wo
 
 The lead keeps the same standards as Quality and spends more effort on parallel coverage. The [research queue](../swarm/references/ultra.md) distributes independent evidence slices across topics and tracks unlaunched reservations separately. A recorded binding only means the host returned an ID. The lead checks successful work before increasing concurrency and pauses bulk dispatch on quota signals.
 
+## Ownership through delivery
+
+Use [the collaboration guide](../swarm/references/teamwork.md) for software, writing, design, research and operational tasks. The coordinator delegates production and stays available for decisions. Captains manage areas when coordination is substantial. Integrators own combined outputs and end-to-end checks.
+
+The board records required inputs, routes each report to its checker and releases the current version to downstream workers after approval. Only the assigned recipient can record acceptance under its board name. Scope and identity are cooperative conventions on this local board. It does not authenticate identities or enforce filesystem isolation. Track the result of each handoff in Overview. A receipt names the report used and evidence supplied by the consumer. Review the actual output before final sign-off.
+
 [Peer questions](../swarm/references/coordination.md#peer-questions) work in all four modes. A direct native nudge depends on the tools the host grants that worker. The lead can nudge an open thread if the worker cannot. Ordinary channel posts remain silent.
 
 For concrete commands, see [coordination and recovery](../swarm/references/coordination.md), [checking overlap](../swarm/references/overlap.md) and [isolated workspaces](../swarm/references/workspaces.md).

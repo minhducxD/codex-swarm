@@ -4,6 +4,7 @@ import re
 import time
 
 import controls
+import handoffs
 import peer_questions
 import research
 
@@ -67,7 +68,7 @@ def arguments(commands, efforts):
 
 def team_args(p):
     p.add_argument("--parent", help="Owning captain or lead")
-    p.add_argument("--role", choices=("captain", "worker", "verifier"))
+    p.add_argument("--role", choices=("captain", "worker", "verifier", "integrator"))
     p.add_argument("--channel", help="Primary channel for group posts")
 
 
@@ -161,6 +162,7 @@ def team(db, args):
     db.execute("""INSERT INTO crew(name,parent,role,channel,updated) VALUES(?,?,?,?,?)
        ON CONFLICT(name) DO UPDATE SET parent=excluded.parent,role=excluded.role,channel=excluded.channel""",
        (name, parent, role, area, int(time.time())))
+    handoffs.validate_graph(db)
     return metadata(db, name)
 
 
@@ -223,6 +225,7 @@ def review(db, args, send):
     if verdict == "assign":
         check(verifier["state"] in ("queued", "reserved"), "verifier unavailable")
         check(author["state"] != "closed", "assign before closing")
+        handoffs.invalidate(db, a, send)
         db.execute("INSERT INTO reviews VALUES(?,?,'pending',?)", (a, v, args.text))
         return send(db, "review", "lead", v, f"Check {a} · {args.text}")
     row = db.execute("SELECT * FROM reviews WHERE author=? AND verifier=?", (a, v)).fetchone()
@@ -253,7 +256,11 @@ def review(db, args, send):
     touch(db, v)
     event = send(db, "review", v, a, f"{verdict} · {args.text}")
     send(db, "review", v, "lead", f"{a} · {verdict} · see #{event['id']}")
-    return {**event, "status": verdict}
+    if verdict == "pass":
+        notices = handoffs.delivery(db, a, send, v)
+    else:
+        notices = handoffs.offer(db, event["id"], v, a, a, handoffs.report_id(db, a))
+    return {**event, "status": verdict, "notify": notices}
 
 
 def recover(db, args, send):
@@ -394,6 +401,27 @@ def overview(db, now=None):
             if name in members:
                 members[name]["workspace"] = "isolated"
     alerts.extend(peer_questions.alerts(db, now))
+    links = handoffs.rows(db)
+    active = [m for m in members.values() if m.get("phase") != "closed"]
+    if len(active) >= 6 and not any(m["role"] == "captain" for m in active):
+        alert("coordination", "lead", "One lead owns a large team",
+              "Delegate shared decisions to an area captain when workers depend on one another")
+    if len(active) >= 3 and not any(m["role"] == "integrator" for m in active):
+        alert("integration", "lead", "No integration owner recorded",
+              "For a combined deliverable, assign an integrator or identify an existing owner")
+    for link in links:
+        sender, receiver = link["author"], link["recipient"]
+        if link["status"] == "accepted":
+            continue
+        if members[receiver]["phase"] == "closed":
+            alert("handoff", "lead", f"{receiver} closed before accepting {sender}",
+                  "Check the interruption and transfer the outstanding input")
+        elif link["status"] == "ready" and members[receiver]["phase"] not in ("paused", "quota"):
+            alert("handoff", receiver, f"Ready from {sender} · #{link['event']}",
+                  "Inspect the numbered report and accept with evidence")
+        elif members[sender]["phase"] == "closed" and not handoffs.report_id(db, sender):
+            alert("handoff", "lead", f"{sender} closed without a report for {receiver}",
+                  "Reassign the missing input")
     stats = research.metrics(db)
     if stats.get("hold"):
         alert("rate_limit", "lead", stats["hold"], "Recheck capacity before resuming bulk dispatch")
@@ -405,7 +433,7 @@ def overview(db, now=None):
                   "Check native capacity and take the next distinct assignments")
     done = db.execute("SELECT summary FROM completion WHERE id=1").fetchone() if modern else None
     return {"counts": counts, "staffing": stats, "channels": list(channels.values()), "members": members, "alerts": alerts,
-            "reviews": reviews, "finished": bool(done), "summary": done[0] if done else ""}
+            "reviews": reviews, "handoffs": links, "finished": bool(done), "summary": done[0] if done else ""}
 
 
 def extra(db, args, send):
@@ -448,6 +476,7 @@ def extra(db, args, send):
                        AND action IN ('pause','resume','stop') ORDER BY id DESC LIMIT 1""", (args.name,)).fetchone()
             check(not last or last[0] == "resume" or args.resume_stopped,
                   "obtain explicit permission before re-opening a stopped or paused assignment")
+        handoffs.invalidate(db, args.name, send)
         db.execute("UPDATE reviews SET status='pending',evidence='' WHERE author=?", (args.name,))
         db.execute("UPDATE tasks SET state='queued',thread=NULL,reason=NULL WHERE name=?", (args.name,))
         if exists(db, "research_jobs"):
@@ -460,6 +489,8 @@ def extra(db, args, send):
         return send(db, "revise", "lead", args.name, args.text)
     if cmd == "finish":
         check(not db.execute("SELECT 1 FROM tasks WHERE state!='closed'").fetchone(), "resolve all assignments first")
+        check(all(link["status"] == "accepted" for link in handoffs.rows(db)), "unresolved handoff")
+        check(not peer_questions.pending(db), "unresolved peer question")
         check(not db.execute("SELECT 1 FROM reviews WHERE status!='pass'").fetchone(), "unresolved verification")
         check(not controls.history(db, current=True), "resolve outstanding requests first")
         if exists(db, "research_hold"):
