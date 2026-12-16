@@ -179,6 +179,8 @@ async function run(){
     const select=(name)=>page.getByRole("group",{name:"Agent desks"}).getByRole("button",{name:new RegExp("^"+name+" ·")}).click();
     const noOverflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
     await page.goto(live.panel.url);
+    await page.locator('[data-tab="overview"]').click();
+    await expectText("1 open thread · 1 peak open · 0 awaiting launch");
     await select("reader");
     await expectText("GPT-6.3 Astra");
     await expectText("Max");

@@ -4,6 +4,8 @@ import re
 import time
 
 import controls
+import peer_questions
+import research
 
 
 def check(ok, message):
@@ -268,6 +270,7 @@ def recover(db, args, send):
     if args.action == "replace":
         check(not children(db, name), "resolve helpers first")
         check(not controls.history(db, name, current=True), "resolve pending requests before replacing")
+        peer_questions.detach(db, name, send)
         db.execute("UPDATE tasks SET thread=NULL WHERE name=?", (name,))
         if exists(db, "member_profiles"):
             db.execute("DELETE FROM member_profiles WHERE member=?", (name,))
@@ -390,8 +393,18 @@ def overview(db, now=None):
         for name in workspace.paths(db):
             if name in members:
                 members[name]["workspace"] = "isolated"
+    alerts.extend(peer_questions.alerts(db, now))
+    stats = research.metrics(db)
+    if stats.get("hold"):
+        alert("rate_limit", "lead", stats["hold"], "Recheck capacity before resuming bulk dispatch")
+    elif stats.get("research_ready"):
+        config = db.execute("SELECT * FROM board").fetchone()
+        room = config["slots"]
+        if config["mode"] == "ultra" and (room is None or counts["reserved"] + counts["reported"] < room):
+            alert("refill", "lead", f"{stats['research_ready']} research assignments queued",
+                  "Check native capacity and take the next distinct assignments")
     done = db.execute("SELECT summary FROM completion WHERE id=1").fetchone() if modern else None
-    return {"counts": counts, "channels": list(channels.values()), "members": members, "alerts": alerts,
+    return {"counts": counts, "staffing": stats, "channels": list(channels.values()), "members": members, "alerts": alerts,
             "reviews": reviews, "finished": bool(done), "summary": done[0] if done else ""}
 
 
@@ -413,6 +426,9 @@ def extra(db, args, send):
             if args.dependency != "lead":
                 worker(db, args.dependency)
         check(metadata(db, args.name).get("phase") != "quota", "use recover after a quota failure")
+        if args.phase == "quota" and exists(db, "research_jobs"):
+            if db.execute("SELECT 1 FROM research_jobs WHERE member=?", (args.name,)).fetchone():
+                research.set_hold(db, "Quota signal from " + args.name + " · " + args.text, send)
         pulse(db, args.name, args.phase, args.text, args.dependency)
         return send(db, "pulse", args.name, metadata(db, args.name)["parent"], f"{args.phase} · {args.text}")
     if cmd == "recover":
@@ -434,6 +450,9 @@ def extra(db, args, send):
                   "obtain explicit permission before re-opening a stopped or paused assignment")
         db.execute("UPDATE reviews SET status='pending',evidence='' WHERE author=?", (args.name,))
         db.execute("UPDATE tasks SET state='queued',thread=NULL,reason=NULL WHERE name=?", (args.name,))
+        if exists(db, "research_jobs"):
+            # A newly scoped repair requires deliberate dispatch, never the bulk queue.
+            db.execute("DELETE FROM research_jobs WHERE member=?", (args.name,))
         db.execute("UPDATE crew SET parent='lead' WHERE name=?", (args.name,))
         if exists(db, "member_profiles"):
             db.execute("DELETE FROM member_profiles WHERE member=?", (args.name,))
@@ -443,6 +462,8 @@ def extra(db, args, send):
         check(not db.execute("SELECT 1 FROM tasks WHERE state!='closed'").fetchone(), "resolve all assignments first")
         check(not db.execute("SELECT 1 FROM reviews WHERE status!='pass'").fetchone(), "unresolved verification")
         check(not controls.history(db, current=True), "resolve outstanding requests first")
+        if exists(db, "research_hold"):
+            db.execute("DELETE FROM research_hold")
         db.execute("INSERT OR REPLACE INTO completion VALUES(1,?)", (args.text,))
         return send(db, "finish", "lead", "all", args.text)
     raise ValueError("unknown operation")

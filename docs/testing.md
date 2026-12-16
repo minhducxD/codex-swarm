@@ -42,6 +42,12 @@ The check opens both offline simulations and a disposable loopback board. It exe
 
 The Overview checks also cover seven widths, channel filters, live signals, role and review details. For focused tests run `python -B -m unittest discover -s tests -p "test_coordination.py" -v`. The same command works with `test_workspace.py` or `test_similarity.py`. Set `SWARM_TEST_SCRIPT` to the absolute installed `board.py` path to exercise an installation.
 
+## Dispatch and peer recovery
+
+Run `python -B -m unittest discover -s tests -p "test_dispatch.py" -v` to check 100 synthetic assignments, duplicate handling, slot refills, quota holds, direct questions, control priority and stale thread protection. The browser test also checks that open thread counts appear in Overview. These local fixtures use zero native worker slots.
+
+For a live peer check with explicit authorization, have a source worker report and leave its thread open. Have a writer use `ask` and `wake`. Confirm the actual answer event, whether sibling delivery was available, whether the lead handled fallback and that the submitted work stayed unchanged. Close both threads after verification.
+
 ## Optional live self-audit
 
 Use an authorized host with real worker capacity. Request Quality mode, two independent checks and a separate verifier. Inspect the board for native bindings, a topic post, report evidence and a verification decision on each check. If a problem is found, correct it and ask for a fresh check before closing. End the actual workers, record their closures and confirm that `watch` shows a finished summary without unresolved work. This uses the host's plan and is separate from the automated suite.

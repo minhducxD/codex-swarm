@@ -16,6 +16,12 @@ Both apps use the same Python and SQLite board. Your selected model leads the wo
 | Separate coding work | Create independent Git copies of a committed snapshot, inspect changes and integrate reviewed patches in sequence. | Requires Git, local disk and an accessible project. Copies do not enforce permissions. |
 | Recover from quota | Flag the blocked route, keep the assignment and record a confirmed retry, authorized switch or replacement. | The host determines availability. The board cannot change accounts, bypass quota or purchase usage. |
 
+## What changes in Ultra
+
+The lead keeps the same standards as Quality and spends more effort on parallel coverage. The [research queue](../swarm/references/ultra.md) distributes independent evidence slices across topics and tracks unlaunched reservations separately. A recorded binding only means the host returned an ID. The lead checks successful work before increasing concurrency and pauses bulk dispatch on quota signals.
+
+[Peer questions](../swarm/references/coordination.md#peer-questions) work in all four modes. A direct native nudge depends on the tools the host grants that worker. The lead can nudge an open thread if the worker cannot. Ordinary channel posts remain silent.
+
 For concrete commands, see [coordination and recovery](../swarm/references/coordination.md), [checking overlap](../swarm/references/overlap.md) and [isolated workspaces](../swarm/references/workspaces.md).
 
 [Back to installation](../README.md)

@@ -271,6 +271,14 @@ function renderOverview(){
     }
   }
   summary.append(header,bar,stats);
+  const staffing=overview?.staffing;
+  if(staffing){
+    const peak=staffing.peak_open==null?"":" · "+staffing.peak_open+" peak open";
+    summary.append(el("p","caption",staffing.open_threads+(staffing.open_threads===1?" open thread":" open threads")+peak+
+      " · "+staffing.unbound_reserved+" awaiting launch"));
+    if(staffing.research_ready)summary.append(el("p","caption",
+      staffing.research_ready+" research assignments ready to dispatch"));
+  }
   box.replaceChildren(summary);
   function heading(label,count){
     const title=el("h3","sharedTitle",label);

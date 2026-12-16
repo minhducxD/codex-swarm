@@ -12,6 +12,8 @@ from contextlib import closing
 from pathlib import Path, PureWindowsPath
 
 import controls
+import research
+import peer_questions
 import coordination as coord
 import work_claims
 
@@ -32,10 +34,11 @@ CREATE TABLE events(
 ACTIVE = ("reserved", "reported")
 MODES = {
     "ultra": (
-        "Maximize result quality and speed. The lead selects how many independent assignments "
-        "to launch together and chooses effort separately for each. Start useful work before "
-        "waiting, cover distinct sources or hypotheses, check important disagreements and "
-        "reassess capacity as results arrive. Respect user limits and native capacity."
+        "Maximize quality and speed together. For broad research use research --plan with "
+        "multiple disjoint evidence slices per major topic. Check overlap, then use research "
+        "--take auto or the number of free slots. Launch all distinct ready workers before "
+        "waiting, refill after each closure and verify the strongest claims independently. "
+        "Explain unused capacity. Respect user limits, host capacity and rate limits."
     ),
     "quality": (
         "Prioritize the best finished result. Favor max for creative direction, difficult "
@@ -141,6 +144,13 @@ def arguments():
     parser.add_argument("--board", type=Path)
     commands = parser.add_subparsers(dest="cmd", required=True)
     coord.arguments(commands, EFFORTS)
+    research_parser = commands.add_parser("research", allow_abbrev=False,
+        help="Inspect worker counts, stage Ultra evidence slices or refill available slots")
+    options = research_parser.add_mutually_exclusive_group()
+    options.add_argument("--plan", metavar="FILE", help="UTF-8 JSON research plan, or - for stdin")
+    options.add_argument("--hold", metavar="REASON", help="Pause bulk dispatch during a rate limit")
+    options.add_argument("--resume", metavar="EVIDENCE", help="Clear a research hold after checking capacity")
+    options.add_argument("--take", type=parse_slots, metavar="N|auto", help="Reserve from the staged queue")
     new = commands.add_parser("new", allow_abbrev=False)
     new.add_argument("--goal", required=True)
     start = commands.add_parser("start", allow_abbrev=False,
@@ -161,6 +171,7 @@ def arguments():
     wave.add_argument("--member", nargs=4, action="append", required=True,
                       metavar=("NAME", "EFFORT", "SCOPE", "BRIEF"))
     for command, fields in {
+        "ask": "name peer text", "wake": "name number", "answer": "name number text", "escalate": "name number",
         "status": "", "shared": "", "queue": "name text", "reserve": "name",
         "bind": "name thread", "profile": "name", "unreserve": "name", "report": "name text",
         "revise": "name text", "close": "name thread text",
@@ -214,6 +225,8 @@ def arguments():
         require(args.board and args.board.is_absolute(), "absolute --board required")
     if args.cmd == "configure":
         require(args.mode or args.lead or args.slots, "provide --mode, --lead or --slots")
+    if args.cmd == "research" and args.plan is not None:
+        args.jobs = research.load_plan(args.plan, EFFORTS)
     if args.cmd == "read":
         require(0 <= args.wait <= 60, "wait must be between 0 and 60 seconds")
         require(args.after >= 0, "after must be nonnegative")
@@ -323,6 +336,13 @@ def reserve_readers(db, members, board):
 
 def dispatch(db, args, project, board):
     cmd = args.cmd
+    if cmd in ("ask", "wake", "answer", "escalate"):
+        return peer_questions.command(db, args, send)
+    if cmd == "research":
+        def take(name, effort, topic):
+            reserve = argparse.Namespace(cmd="reserve", name=name, effort=effort, basis=topic)
+            return dispatch(db, reserve, project, board)
+        return research.run(db, args, board, occupied_count, take, send)
     if cmd == "workspace":
         import workspace
         require(args.action in ("create", "status", "remove"), "expected create, status or remove")
@@ -392,7 +412,9 @@ def dispatch(db, args, project, board):
             require(args.who == "all" or member(db, args.who), "unknown reader")
             events = coord.events(db, args.who, args.after, args.channel)
             inbox = controls.history(db, None if args.who == "all" else args.who, current=True)
+            questions = peer_questions.pending(db, args.who) if not args.channel else []
             return {"events": events, "cursor": cursor,
+                    **({"questions": questions} if questions else {}),
                     **({"controls": inbox} if inbox else {})}
         if args.member:
             row = db.execute("SELECT * FROM tasks WHERE name=?", (args.member,)).fetchone()
@@ -473,6 +495,7 @@ def dispatch(db, args, project, board):
         item["state"] = "reserved"
     elif cmd == "close":
         require(state in ACTIVE and thread == args.thread, "expected matching active thread")
+        peer_questions.detach(db, args.name, send)
         item.update(state="closed", reason=args.text)
     if cmd in ("report", "unreserve", "close"):
         db.execute("DELETE FROM sources WHERE owner=? AND finding IS NULL", (args.name,))
@@ -482,6 +505,8 @@ def dispatch(db, args, project, board):
     db.execute("""UPDATE tasks SET state=:state,thread=:thread,reason=:reason,
                requested_effort=:requested_effort,mode_at_reservation=:mode_at_reservation,
                lead_at_reservation=:lead_at_reservation,basis=:basis WHERE name=:name""", item)
+    if cmd == "bind":
+        research.record_bind(db)
     return with_spawn_args(item) if cmd == "reserve" else item
 
 
@@ -516,6 +541,7 @@ def run(args):
             with db:
                 # Serialize every check and mutation, including any associated message.
                 reading = args.cmd in ("status", "read", "shared", "watch", "context", "similar") or (args.cmd == "start" and not args.model)
+                reading = reading or (args.cmd == "research" and not any((args.plan, args.take, args.hold, args.resume)))
                 db.execute("BEGIN" if reading else "BEGIN IMMEDIATE")
                 row = db.execute("SELECT * FROM board WHERE project=? AND path=?", origin).fetchone()
                 require(row, "board origin mismatch")
@@ -533,6 +559,7 @@ def run(args):
                 result = dispatch(db, args, project, board)
                 remaining = deadline - time.monotonic()
                 if (args.cmd != "read" or result["events"] or remaining <= 0 or
+                        any(q["recipient"] == args.who for q in result.get("questions", [])) or
                         any(r["status"] in ("pending", "forwarded") for r in result.get("controls", []))):
                     # Only build a roster once per returned inbox, in its read snapshot.
                     if args.cmd == "read" and args.who in ("all", "lead"):

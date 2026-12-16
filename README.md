@@ -34,6 +34,10 @@ $swarm Review this project’s README. Check the setup steps and links. Report f
 
 **Quality** is the default. **Ultra** prioritizes parallel work, **Balanced** weighs time against quality, and **Economy** favors lower usage. Add “use at most three workers” to limit one run.
 
+For a large study, [Ultra](swarm/references/ultra.md) divides broad topics into separate source sets. It stages distinct assignments, grows the team as useful work starts and refills open slots. Overview separates open threads from reservations. A quota signal from a planned research worker pauses bulk dispatch until the lead checks capacity.
+
+Workers can [ask each other questions](swarm/references/coordination.md#peer-questions). They can notify an open peer through native messaging where available. Otherwise a waiting peer reads the question on the board or the lead follows up. Controls and closed threads are respected.
+
 Swarm asks **Codex Desktop** and **Claude Code Desktop** to open the live panel beside your chat automatically. In Claude, use a local Code session with [Browser tools](https://code.claude.com/docs/en/desktop#preview-your-app) enabled. If the pane stays collapsed, press **Ctrl+Shift+B** on Windows or **Cmd+Shift+B** on Mac. Terminals and sessions without browser tools get a private local link.
 
 Add “use Persistent for the lead” and select it in your app if supported. This works with any mode. Worker effort stays independent. Native concurrency, depth and quota still apply.
