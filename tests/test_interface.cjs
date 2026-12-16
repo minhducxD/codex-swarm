@@ -147,6 +147,61 @@ async function checkOverview(browser,url){
   console.log("PASS · live overview, alert signal, reviews, channels, follow, roster, safe text, seven widths");
 }
 
+async function checkRoomClosure(browser,url){
+  const page=await browser.newPage({viewport:{width:390,height:820}});
+  page.setDefaultTimeout(8500);
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  const tasks=Array.from({length:11},(_,i)=>({name:"worker"+(i+1),brief:"Part "+(i+1),
+    state:i===1?"reported":"reserved",bound:true}));
+  const state={goal:"Room changes",mode:"ultra",slots:null,occupied:11,cursor:1,tasks,
+    events:[{id:1,sender:"worker1",recipient:"lead",kind:"post",text:"Original note"}],
+    sources:[{owner:"worker1",ref:"Original source",finding:"Kept"}]};
+  const desks=page.locator("#seats .desk");
+  const tab=name=>page.locator('[data-tab="'+name+'"]').click();
+  const ids=()=>desks.evaluateAll(nodes=>nodes.map(n=>n.dataset.index));
+  try{
+    await page.route("**/state",route=>route.fulfill({json:state}));
+    await page.goto(url);
+    await page.locator('#roomIndex').selectOption("2");
+    await desks.nth(1).click();
+    assert.deepEqual(await ids(),["0","11"]);
+    tasks[0].state="closed";state.occupied--;
+    await page.locator("#roomIndex option").nth(2).waitFor({state:"detached"});
+    assert.equal(await page.locator("#roomIndex").inputValue(),"1");
+    assert.deepEqual(await ids(),["0","7","8","9","10","11"]);
+    assert.equal(await page.locator("#seats .selected").getAttribute("data-index"),"11");
+    assert.equal(await page.locator("#count").textContent(),"11");
+    assert.equal(await page.locator("#memberCount").textContent(),"11 of 12");
+    assert.equal(await page.locator('[data-member="1"]').count(),0);
+    await page.locator("#archiveToggle").click();
+    assert.equal(await page.locator("#memberCount").textContent(),"12 of 12");
+    await page.locator('[data-member="1"] .personrow').click();
+    assert.equal(await page.getByText("Find desk",{exact:true}).count(),0);
+    assert.equal(await page.locator("#roomIndex").inputValue(),"1");
+    await page.locator("#archiveToggle").click();
+    await page.locator("#backRoom").click();
+    assert.deepEqual(await ids(),["0","2","3","4","5","6"]);
+    assert.match(await desks.nth(1).getAttribute("title"),/Reported/);
+    await tab("shared");
+    assert.equal(await page.locator("#commons .roomJump").count(),0);
+    await page.locator("#commons .handle").click();
+    await page.getByText("Follow up with Lead",{exact:true}).waitFor();
+    await page.locator('[data-member="1"] .personrow').click();
+    assert.equal(await page.locator('[data-member="1"]').count(),0);
+    for(const task of tasks)task.state="closed";
+    state.occupied=0;
+    await desks.nth(1).waitFor({state:"detached"});
+    assert.deepEqual(await ids(),["0"]);
+    assert.equal(await page.locator("#roomIndex option").count(),1);
+    assert.equal(await page.locator("#count").textContent(),"1");
+    assert.match(await page.locator("#note").innerText(),/All workers closed/);
+    assert.equal(await page.locator("#roster .personrow").count(),1);
+    assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+  console.log("PASS · live desk removal, compact rooms, stable selection, reported worker, archive and lead-only room");
+}
+
 async function run(){
   const script=process.env.SWARM_TEST_SCRIPT||path.join(__dirname,"..","swarm","scripts","board.py");
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),"swarm-member-test-"));
@@ -169,6 +224,7 @@ async function run(){
     browser=await chromium.launch({channel:process.env.SWARM_TEST_CHANNEL||undefined,headless:true});
     await checkOffline(browser,script);
     await checkOverview(browser,live.panel.url);
+    await checkRoomClosure(browser,live.panel.url);
     const page=await browser.newPage({viewport:{width:412,height:820}});
     page.setDefaultTimeout(7500);
     const errors=[];
@@ -221,6 +277,8 @@ async function run(){
     assert.equal(cmd("status").occupied,1);
     cmd("close","reader","test-reader","Test ended");
     await expectText("Follow up with Lead");
+    assert.equal(await page.locator('#seats [data-index="1"]').count(),0);
+    assert.equal(await button("Find desk").count(),0);
     await field.fill("Please inspect the conclusion");
     await button("Send to Lead").click();
     await expectText("Follow-up · Pending");
@@ -260,6 +318,7 @@ async function run(){
     cmd("bind","reader","test-replacement");
     await page.reload();
     await select("reader");
+    assert.equal(await button("Find desk").count(),1);
     await button("Pause").click();
     await expectText("Pause · Pending");
     assert.equal(inbox()[0].action,"pause");

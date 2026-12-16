@@ -44,6 +44,8 @@ Add “use Persistent for the lead” and select it in your app if supported. Th
 
 Use `--no-panel` for chat only. Panel requests take effect at checkpoints. Look for acknowledgment in **Members**.
 
+**Reported** workers keep their desks while their threads are open. **Closed** workers leave the room automatically. Use **Members → Show history** to inspect a closed assignment or send a follow-up to the lead. A closed worker cannot wake itself. A replacement gets a desk when the lead reopens the assignment.
+
 For a preview with no live workers, ask your app to show the offline Swarm demo. Live runs need local shell access and Python 3.10+ with SQLite.
 
 [How the nine upgrades compare with Antigravity](docs/coordination.md) · [Setup and removal](docs/install.md) · [Skill](swarm/SKILL.md) · [Tests](docs/testing.md) · [Font license](swarm/panel/OFL.txt)

@@ -103,7 +103,7 @@ function demo(big) {
   return {tasks,events,sources,profiles,mode:"ultra",lead:"selected",slots:null,goal:"Instagram content research",cursor:events.length,occupied:tasks.length};
 }
 const state={source:"",tab:"board",capacity:5,page:0,night:false,paused:matchMedia("(prefers-reduced-motion: reduce)").matches,selected:null,frame:0,follow:true,limit:40,last:0,step:0,playing:null};
-let data=null,people=[],lookup=new Map(),visible=[],timer=0,recent="",seq=0;
+let data=null,people=[],seated=[],lookup=new Map(),visible=[],timer=0,recent="",seq=0;
 const draw=Studio.drawRoom($("room"));
 const who=name=>lookup.get(name);
 const display=name=>name==="lead"?(state.source==="real"?"Lead":"Astra"):name==="all"?"Everyone":name==="@panel"?"You":name;
@@ -121,8 +121,9 @@ function memberSpecs(member){
   return {raw,modelText,effortText,effort,summary:modelText+" · "+effortText,
           origin:({thread:"Reported by host",demo:"Simulation",requested:"Requested model",inherited:"Inherited model"})[info?.source]};
 }
-const roomCount=()=>Math.max(1,Math.ceil((people.length-1)/state.capacity));
-const roomOf=m=>Math.max(0,Math.floor((m.id-1)/state.capacity));
+// IDs preserve avatar colors and history. Only current workers have a room.
+const roomCount=()=>Math.max(1,Math.ceil((seated.length-1)/state.capacity));
+const roomOf=m=>m?.seat>0?Math.floor((m.seat-1)/state.capacity):null;
 const tint=(n,m)=>{n.style.setProperty("--hue",Studio.color(m?.id||0));return n;};
 const isDemo=()=>state.source!=="real";
 function avatar(m,clickable=true){
@@ -137,7 +138,7 @@ function nameButton(name){
 }
 function deskView(){
   const n=state.page*state.capacity;
-  visible=[people[0],...people.slice(n+1,n+1+state.capacity)];
+  visible=[seated[0],...seated.slice(n+1,n+1+state.capacity)];
   const rows=Math.max(2,Math.ceil(visible.length/3)), h=Studio.H+51*(rows-2);
   function place(node,k){
     const [x,y]=Studio.seat(k);
@@ -197,13 +198,14 @@ $("nextRoom").onclick=()=>pageAt(state.page+1);
 $("roomIndex").onchange=e=>pageAt(Number(e.target.value));
 $("capacity").onchange=()=>{
   if(!data)return;
-  const m=who(state.selected)||visible[1]||people[0];
-  state.capacity=Number($("capacity").value);pageAt(roomOf(m),state.selected?m:null);
+  const m=who(state.selected);
+  state.capacity=Number($("capacity").value);
+  pageAt(roomOf(m)??roomOf(visible[1])??0,m);
 };
 function choose(name){
   const m=who(name);if(!m)return;
   $("memberQ").value="";
-  pageAt(m.id?roomOf(m):state.page,m);
+  pageAt(roomOf(m)??state.page,m);
   tab("members");
   const row=$("roster").querySelector('[data-member="'+m.id+'"]');
   if(row)row.scrollIntoView({block:row.offsetHeight>innerHeight*.78?"start":"nearest"});
@@ -527,7 +529,8 @@ function rosterCard(m) {
   const b=button("",()=>{
     if(expanded){state.selected=null;deskView();renderRoster();}
     else choose(m.name);
-    $("roster").querySelector('[data-member="'+m.id+'"] button').focus({preventScroll:true});
+    const target=$("roster").querySelector('[data-member="'+m.id+'"] button')||$("archiveToggle");
+    target?.focus({preventScroll:true});
   },"personrow");
   b.setAttribute("aria-expanded",String(expanded));
   const bio=el("span","bio"),top=el("span","titleline");
@@ -562,7 +565,7 @@ function rosterCard(m) {
     if(m.requested_effort&&m.requested_effort!==specs.effort)
       tags.append(el("span","tiny","Requested effort · "+m.requested_effort));
     if(!m.id&&data.lead==="persistent"&&specs.effort!=="persistent")tags.append(el("span","tiny","Persistent requested"));
-    if(m.id>0)tags.append(el("span","tiny","Room "+(roomOf(m)+1)));
+    if(roomOf(m)!==null)tags.append(el("span","tiny","Room "+(roomOf(m)+1)));
     if(meta?.parent)tags.append(el("span","tiny","Reports to "+display(meta.parent)));
     if(meta?.workspace)tags.append(el("span","tiny",meta.workspace==="isolated"?"Isolated workspace":"Workspace assigned"));
     if(m.mode_at_reservation)tags.append(el("span","tiny",m.mode_at_reservation));
@@ -575,7 +578,7 @@ function rosterCard(m) {
     det.append(controlBox(m),evidence(m));
     const actions=el("div","tagrow");
     actions.append(button("Show posts",()=>openPosts(m.name,""),"chip"));
-    if(m.id>0)actions.append(button("Find desk",()=>{pageAt(roomOf(m),m);$("sky").parentElement.scrollIntoView({block:"nearest"});},"chip"));
+    if(roomOf(m)!==null)actions.append(button("Find desk",()=>{pageAt(roomOf(m),m);$("sky").parentElement.scrollIntoView({block:"nearest"});},"chip"));
     det.append(actions);n.append(det);
   }
   return n;
@@ -588,9 +591,14 @@ function renderRoster(){
   const matches=people.filter(m=>has([display(m.name),m.brief,m.scope,m.label,m.specs.raw,
     m.specs.summary,m.specs.effort,m.requested_effort,m.meta?.role,m.meta?.parent,
     m.meta?.channel?"#"+m.meta.channel:"",m.meta?.phase,m.meta?.note].join(" "),q));
-  $("memberCount").textContent=matches.length+" of "+people.length;
+  const archived=matches.filter(m=>m.state==="closed");
+  const selectedArchive=archived.find(m=>m.name===state.selected);
+  const showHistory=state.archive||Boolean(q.trim());
+  const shown=showHistory?matches.length:seated.length+(selectedArchive?1:0);
+  $("memberCount").textContent=shown+" of "+people.length;
   group.replaceChildren();let last=-1;
   for(const m of matches){
+    if(m.state==="closed")continue;
     if(m.id&&last!==roomOf(m)){
       last=roomOf(m);
       const h=el("h3","rosterTitle","Room "+(last+1));
@@ -598,6 +606,23 @@ function renderRoster(){
       group.append(h);
     }
     group.append(rosterCard(m));
+  }
+  if(archived.length){
+    const header=el("h3","rosterTitle","Closed ("+archived.length+")");
+    if(!q.trim()){
+      const toggle=button(showHistory?"Hide history":"Show history",()=>{
+        if(showHistory&&selectedArchive)state.selected=null;
+        state.archive=!showHistory;
+        renderRoster();
+        $("archiveToggle").focus({preventScroll:true});
+      },"roomJump");
+      toggle.id="archiveToggle";
+      toggle.setAttribute("aria-expanded",String(showHistory));
+      header.append(toggle);
+    }
+    group.append(header);
+    if(showHistory)for(const m of archived)group.append(rosterCard(m));
+    else if(selectedArchive)group.append(rosterCard(selectedArchive));
   }
   if(!matches.length)group.append(el("div","empty","No matching members."));
   const next=group.querySelector("textarea");
@@ -618,7 +643,7 @@ function renderShared(){
     if(k==="announcements"){box.append(postView(x));continue;}
     const row=el("article","sharedItem"),line=el("div","tagrow");
     line.append(nameButton(owner));
-    if(m?.id) line.append(button("Room "+(roomOf(m)+1),()=>choose(owner),"roomJump"));
+    if(roomOf(m)!==null) line.append(button("Room "+(roomOf(m)+1),()=>choose(owner),"roomJump"));
     const status=k==="tasks"?m.label:x.finding?"Available":"In review";
     line.append(el("span","right tiny",status));
     row.append(line);
@@ -674,7 +699,7 @@ function renderGraph(){
   for(const e of seen.slice().reverse())for(const name of [e.sender,e.recipient]){
     if(recentNames.size<7&&who(name))recentNames.add(name);
   }
-  for(const p of people){if(recentNames.size<7)recentNames.add(p.name);}
+  for(const p of seated){if(recentNames.size<7)recentNames.add(p.name);}
   const group=people.filter(p=>recentNames.has(p.name));
   const points=new Map();
   for(const [i,m] of group.entries()){
@@ -682,7 +707,8 @@ function renderGraph(){
     const x=i===0?w/2:w/2+.36*w*Math.cos(theta), y=i===0?h/2:h/2+(h/2-36)*Math.sin(theta);
     const hot=current&&(current.sender===m.name||current.recipient===m.name||current.recipient==="all");
     const b=tint(button("",()=>choose(m.name),"node"+(hot?" hot":"")),m);
-    b.append(avatar(m,false),el("strong","",display(m.name)));b.title=display(m.name)+(m.id?" · Room "+(roomOf(m)+1):" · Coordinator")+" · "+m.specs.summary;
+    const location=!m.id?"Coordinator":roomOf(m)===null?"Closed":"Room "+(roomOf(m)+1);
+    b.append(avatar(m,false),el("strong","",display(m.name)));b.title=display(m.name)+" · "+location+" · "+m.specs.summary;
     b.style.left=x+"px";b.style.top=y+"px";nodes.append(b);points.set(m.name,{x,y:y-10});
   }
   const links=new Map();
@@ -724,6 +750,8 @@ function update(next,reset=false){
       return {...t,id:i+1,status,label,active:status==="active"};
     })];
   lookup=new Map(people.map(p=>[p.name,p]));
+  seated=people.filter(m=>m.state!=="closed");
+  seated.forEach((m,i)=>{m.seat=i;});
   const members=data.overview?.members||{};
   for(const m of people){
     m.specs=memberSpecs(m);m.requests=[];
@@ -750,9 +778,9 @@ function update(next,reset=false){
   signal.parentElement.title=signal.textContent;
   if(onLast||reset)state.step=data.events.length;
   if(reset)state.last=data.cursor;
-  state.page=Math.min(state.page,roomCount()-1);
-  const total=people.length-1;
-  $("count").textContent=String(people.length);
+  state.page=roomOf(who(state.selected))??Math.min(state.page,roomCount()-1);
+  const total=seated.length-1;
+  $("count").textContent=String(seated.length);
   $("mode").textContent=data.mode;
   document.title="Swarm · "+(isDemo()?"Demo":data.mode.slice(0,1).toUpperCase()+data.mode.slice(1));
   $("goal").textContent=data.goal;
@@ -760,7 +788,8 @@ function update(next,reset=false){
   $("occupancy").textContent=isDemo()?people.slice(1).filter(x=>x.active).length+" working · "+reported+" reported":
     total+" worker"+(total===1?"":"s")+" · "+data.occupied+" open"+(data.slots===null?"":" / "+data.slots+" slots");
   $("note").hidden=isDemo()||data.occupied>0;
-  $("note").textContent=total?"No open workers on this board.":"Waiting for the first assignment.";
+  $("note").textContent=total?"No open workers on this board.":data.tasks.length?
+    "All workers closed. Find their history in Members.":"Waiting for the first assignment.";
   indicate();deskView();renderCurrent();
 }
 async function poll(token){
@@ -787,7 +816,7 @@ function setSource(v){
   $("source").value=v;
   for(const id of ["q","memberQ","sharedQ"])$(id).value="";
   $("kind").value="sources";$("who").replaceChildren();$("viewport").scrollTop=0;
-  data=null;visible=[];people=[];lookup.clear();
+  data=null;visible=[];people=[];seated=[];state.archive=false;lookup.clear();
   for(const id of ["overview","channel","posts","roster","commons","seats","replay","nodes"])$(id).replaceChildren();
   $("channel").hidden=$("alertSignal").hidden=true;
   $("alertSignal").textContent=$("alertSignal").parentElement.title="";
